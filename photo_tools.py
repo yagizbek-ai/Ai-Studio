@@ -25,8 +25,9 @@ from generators import (
     _load_reference_image,
     _slugify,
     generate_image,
+    is_personal_cloudflare,
 )
-from usage_tracker import PROJECTS_ROOT, record_usage
+from usage_tracker import PROJECTS_ROOT, check_cf_free_photo_limit, record_usage
 from vault import Vault
 
 
@@ -587,6 +588,19 @@ def generate_image_batch(
         }
 
     safe_count = max(2, min(4, int(count or 4)))
+    if mid == "cloudflare_flux" and not is_personal_cloudflare(vault):
+        allowed, used_cnt, limit_cnt = check_cf_free_photo_limit(is_personal=False)
+        if not allowed:
+            return {
+                "ok": False,
+                "error_code": "CF_DAILY_LIMIT",
+                "error": (
+                    f"Günlük ücretsiz fotoğraf limitine ({used_cnt}/{limit_cnt}) ulaşıldı. "
+                    "Kota her gece 00:00 UTC'de sıfırlanır; daha fazla üretim için Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz."
+                ),
+                "retry_after": 3600,
+            }
+        safe_count = max(1, min(safe_count, limit_cnt - used_cnt))
     ref_path = ""
     base_prompt = clean_prompt
     if pose_ref_path:

@@ -1,0 +1,307 @@
+/* Prometheus MOD-02T CapCut-Level Timeline & Inspector Styles */
+
+#tl-capcut-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tl-tool-btn {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+  white-space: nowrap;
+}
+.tl-tool-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.tl-tool-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+.tl-tool-btn.is-primary {
+  background: rgba(234, 90, 28, 0.14);
+  border-color: rgba(234, 90, 28, 0.65);
+  color: var(--accent);
+}
+.tl-tool-btn.is-primary:hover:not(:disabled) {
+  background: var(--accent);
+  color: #161719;
+}
+
+/* Time Ruler & Playhead */
+#tl-ruler-wrap {
+  position: relative;
+  height: 22px;
+  background: #121316;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  cursor: ew-resize;
+  user-select: none;
+}
+
+#tl-ruler {
+  position: relative;
+  height: 100%;
+  min-width: 100%;
+}
+
+.tl-tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  background: #3a3d45;
+  pointer-events: none;
+}
+.tl-tick.is-major {
+  height: 12px;
+  background: #676c78;
+}
+.tl-tick.is-minor {
+  height: 6px;
+}
+.tl-tick-label {
+  position: absolute;
+  top: 2px;
+  transform: translateX(3px);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 8px;
+  color: var(--muted);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+#tl-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 15;
+}
+#tl-playhead::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -4px;
+  width: 10px;
+  height: 8px;
+  background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* Selection ring & compact badges on timeline clips/audio */
+.tl-item-selected {
+  border-color: var(--accent) !important;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.tl-badge {
+  display: inline-block;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 7px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 0 4px;
+  border: 1px solid rgba(234, 90, 28, 0.55);
+  background: rgba(234, 90, 28, 0.14);
+  color: var(--accent);
+  line-height: 12px;
+}
+.tl-badge.is-yt {
+  border-color: rgba(59, 178, 115, 0.55);
+  background: rgba(59, 178, 115, 0.12);
+  color: #3BB273;
+}
+
+/* T1 visual caption lane */
+#tl-caption-lane {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  overflow-x: auto;
+  padding: 2px 0;
+}
+
+.tl-cap-pill {
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  background: #1a1b20;
+  color: var(--ink);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9px;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-cap-pill:hover {
+  border-color: var(--accent);
+}
+
+/* Live Caption Overlay on Preview Monitor */
+#tl-preview-frame {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#tl-live-caption-overlay {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  display: none;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+  z-index: 10;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 700;
+  line-height: 1.28;
+  word-break: break-word;
+}
+#tl-live-caption-overlay.is-visible {
+  display: flex;
+}
+#tl-live-caption-overlay.pos-bottom {
+  bottom: 9%;
+}
+#tl-live-caption-overlay.pos-center {
+  top: 50%;
+  transform: translateY(-50%);
+}
+#tl-live-caption-overlay.pos-top {
+  top: 7%;
+}
+
+.tl-cap-style-studio_bar {
+  background: rgba(17, 17, 17, 0.82);
+  border-left: 4px solid var(--accent);
+  padding: 5px 12px;
+  color: #F3F3F3;
+}
+.tl-cap-style-bold_outline {
+  background: transparent;
+  color: #F3F3F3;
+  text-shadow:
+    -2px -2px 0 #000,
+     2px -2px 0 #000,
+    -2px  2px 0 #000,
+     2px  2px 0 #000,
+     0px  3px 6px rgba(0, 0, 0, 0.8);
+}
+.tl-cap-style-neon_accent {
+  background: var(--accent);
+  color: #111111;
+  padding: 5px 12px;
+}
+.tl-cap-style-minimal {
+  background: transparent;
+  color: #F3F3F3;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+/* CapCut Inspector Panel */
+#tl-inspector-panel {
+  width: 288px;
+  min-width: 260px;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  flex-shrink: 0;
+}
+#tl-inspector-panel.is-collapsed {
+  display: none;
+}
+
+.tl-insp-tab {
+  flex: 1;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 5px 4px;
+  cursor: pointer;
+}
+.tl-insp-tab.active {
+  border-color: var(--accent);
+  background: rgba(234, 90, 28, 0.14);
+  color: var(--accent);
+}
+
+.tl-insp-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.tl-insp-slider-head {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9px;
+  color: var(--muted);
+}
+.tl-insp-slider-head span:last-child {
+  color: var(--ink);
+}
+.tl-insp-range {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.tl-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.tl-filter-chip {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 8px;
+  padding: 5px 3px;
+  text-align: center;
+  cursor: pointer;
+}
+.tl-filter-chip.active {
+  border-color: var(--accent);
+  background: rgba(234, 90, 28, 0.16);
+  color: var(--accent);
+}
+
+.tl-swatch {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.tl-swatch.active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

@@ -15,6 +15,8 @@ PROJECTS_ROOT = OUTPUTS_DIR / ".projects"
 USAGE_FILE = PROJECTS_ROOT / "usage_log.json"
 CF_DAILY_NEURONS_LIMIT = 10000
 CF_FLUX1_NEURONS_PER_IMG = 173  # 1024x1024 @ 4 steps (~172.8 Neurons)
+CF_FREE_DAILY_IMAGE_LIMIT = 10
+_CF_PHOTO_OPS = {"generate", "edit", "outpaint"}
 
 _LOCK = threading.Lock()
 
@@ -152,6 +154,7 @@ def get_usage_summary() -> dict[str, Any]:
         entries = _load_entries()
 
     cf_neurons_today = 0
+    cf_images_today = 0
     today_usd = 0.0
     month_usd = 0.0
     total_usd = 0.0
@@ -162,6 +165,7 @@ def get_usage_summary() -> dict[str, Any]:
     for e in entries:
         day = str(e.get("day") or str(e.get("ts") or "")[:10])
         prov = str(e.get("provider") or "local").lower()
+        op = str(e.get("operation") or "").lower()
         cnt = max(1, int(e.get("count") or 1))
         nrn = max(0, int(e.get("neurons") or 0))
         usd = max(0.0, float(e.get("cost_usd") or 0.0))
@@ -174,6 +178,8 @@ def get_usage_summary() -> dict[str, Any]:
             today_ops += cnt
             today_usd += usd
             cf_neurons_today += nrn
+            if prov == "cloudflare" and op in _CF_PHOTO_OPS:
+                cf_images_today += cnt
 
         bucket = by_provider.setdefault(prov, {"ops": 0, "cost_usd": 0.0, "neurons": 0})
         bucket["ops"] += cnt
@@ -182,6 +188,7 @@ def get_usage_summary() -> dict[str, Any]:
 
     pct = min(100, round((cf_neurons_today / CF_DAILY_NEURONS_LIMIT) * 100)) if CF_DAILY_NEURONS_LIMIT > 0 else 0
     rem_imgs = max(0, (CF_DAILY_NEURONS_LIMIT - cf_neurons_today) // CF_FLUX1_NEURONS_PER_IMG)
+    img_pct = min(100, round((cf_images_today / CF_FREE_DAILY_IMAGE_LIMIT) * 100)) if CF_FREE_DAILY_IMAGE_LIMIT > 0 else 0
 
     return {
         "ok": True,
@@ -190,6 +197,10 @@ def get_usage_summary() -> dict[str, Any]:
         "cf_neurons_limit": CF_DAILY_NEURONS_LIMIT,
         "cf_neurons_pct": pct,
         "cf_images_remaining_est": rem_imgs,
+        "cf_images_today": cf_images_today,
+        "cf_images_limit": CF_FREE_DAILY_IMAGE_LIMIT,
+        "cf_images_remaining": max(0, CF_FREE_DAILY_IMAGE_LIMIT - cf_images_today),
+        "cf_images_pct": img_pct,
         "today_usd": round(today_usd, 4),
         "month_usd": round(month_usd, 4),
         "total_usd": round(total_usd, 4),
@@ -198,6 +209,25 @@ def get_usage_summary() -> dict[str, Any]:
         "by_provider": by_provider,
         "recent": list(reversed(entries[-12:])),
     }
+
+
+def check_cf_free_photo_limit(is_personal: bool = False) -> tuple[bool, int, int]:
+    """Return (allowed, used_today, daily_limit) for the shared free Cloudflare tier."""
+    if is_personal:
+        return True, 0, CF_FREE_DAILY_IMAGE_LIMIT
+    today = _utc_day()
+    with _LOCK:
+        entries = _load_entries()
+    used = 0
+    for e in entries:
+        day = str(e.get("day") or str(e.get("ts") or "")[:10])
+        if day != today:
+            continue
+        prov = str(e.get("provider") or "").lower()
+        op = str(e.get("operation") or "").lower()
+        if prov == "cloudflare" and op in _CF_PHOTO_OPS:
+            used += max(1, int(e.get("count") or 1))
+    return used < CF_FREE_DAILY_IMAGE_LIMIT, used, CF_FREE_DAILY_IMAGE_LIMIT
 
 
 def reset_usage() -> dict[str, Any]:

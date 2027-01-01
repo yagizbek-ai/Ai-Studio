@@ -224,7 +224,7 @@ export default {
     }
 
     const url = new URL(request.url);
-    const dailyLimit = parseOptionalLimit(env.DAILY_LIMIT, 0);
+    const dailyLimit = parseOptionalLimit(env.DAILY_LIMIT, 10);
     const enhanceLimit = parseOptionalLimit(env.ENHANCE_LIMIT, 0);
     const dailyNeuronsLimit = parseOptionalLimit(env.DAILY_NEURONS_LIMIT, 10000) || 10000;
 
@@ -274,12 +274,19 @@ export default {
           return jsonResponse(
             {
               ok: false,
-              error_code: "HTTP_429",
-              error: `Günlük ücretsiz görsel limitine (${dailyLimit}) ulaşıldı. Yarın tekrar deneyebilir veya Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz.`,
+              error_code: "CF_DAILY_LIMIT",
+              error: `Günlük ücretsiz fotoğraf limitine (${dailyLimit}/${dailyLimit}) ulaşıldı. Kota her gece 00:00 UTC'de sıfırlanır; daha fazla üretim için Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz.`,
+              daily_limit: dailyLimit,
+              used,
+              remaining: 0,
               retry_after: 3600,
             },
             429,
-            { "Retry-After": "3600", "X-RateLimit-Remaining": "0" }
+            {
+              "Retry-After": "3600",
+              "X-RateLimit-Limit": String(dailyLimit),
+              "X-RateLimit-Remaining": "0",
+            }
           );
         }
       }
@@ -294,6 +301,7 @@ export default {
         if (dailyLimit > 0) {
           const nextUsed = await incrementQuota(env, "img", ip, used);
           remaining = Math.max(0, dailyLimit - nextUsed);
+          headers["X-RateLimit-Limit"] = String(dailyLimit);
           headers["X-RateLimit-Remaining"] = String(remaining);
         }
         return jsonResponse(
@@ -301,6 +309,7 @@ export default {
             ok: true,
             image: result.image,
             mime_type: "image/jpeg",
+            daily_limit: dailyLimit > 0 ? dailyLimit : null,
             remaining,
           },
           200,
@@ -343,12 +352,19 @@ export default {
           return jsonResponse(
             {
               ok: false,
-              error_code: "HTTP_429",
-              error: `Günlük ücretsiz görsel limitine (${dailyLimit}) ulaşıldı. Yarın tekrar deneyebilir veya Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz.`,
+              error_code: "CF_DAILY_LIMIT",
+              error: `Günlük ücretsiz fotoğraf limitine (${dailyLimit}/${dailyLimit}) ulaşıldı. Kota her gece 00:00 UTC'de sıfırlanır; daha fazla üretim için Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz.`,
+              daily_limit: dailyLimit,
+              used,
+              remaining: 0,
               retry_after: 3600,
             },
             429,
-            { "Retry-After": "3600", "X-RateLimit-Remaining": "0" }
+            {
+              "Retry-After": "3600",
+              "X-RateLimit-Limit": String(dailyLimit),
+              "X-RateLimit-Remaining": "0",
+            }
           );
         }
       }
@@ -377,6 +393,7 @@ export default {
         if (dailyLimit > 0) {
           const nextUsed = await incrementQuota(env, "img", ip, used);
           remaining = Math.max(0, dailyLimit - nextUsed);
+          headers["X-RateLimit-Limit"] = String(dailyLimit);
           headers["X-RateLimit-Remaining"] = String(remaining);
         }
         return jsonResponse(
@@ -384,6 +401,7 @@ export default {
             ok: true,
             image: result.image,
             mime_type: "image/jpeg",
+            daily_limit: dailyLimit > 0 ? dailyLimit : null,
             remaining,
           },
           200,

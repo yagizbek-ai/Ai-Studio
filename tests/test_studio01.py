@@ -106,11 +106,13 @@ class Studio01Tests(unittest.TestCase):
             "media_server.py",
             "photo_tools.py",
             "projects_store.py",
+            "timeline_fx.py",
             "timeline_studio.py",
             "usage_tracker.py",
             "vault.py",
             "video_generators.py",
             "video_tools.py",
+            "youtube_session.py",
             "youtube_studio.py",
         ]
         for m in modules:
@@ -584,11 +586,191 @@ class Studio01Tests(unittest.TestCase):
         self.assertEqual(ok_conn["status"]["cloudflare_mode"], "personal_direct")
         self.assertTrue(ok_conn["status"]["cloudflare_personal"])
 
+    def test_youtube_single_scene_rerender_and_reassemble(self) -> None:
+        import shutil
+        import youtube_session
+        import youtube_studio
+
+        img1 = self._make_sample_image("_unittest_yt_s1.png", bg=(20, 35, 65), fg=(234, 90, 28))
+        img2 = self._make_sample_image("_unittest_yt_s2.png", bg=(45, 25, 45), fg=(59, 178, 115))
+        orig_sessions_dir = youtube_session.YT_SESSIONS_DIR
+        youtube_session.YT_SESSIONS_DIR = self._tmp_root / ".projects" / "yt_sessions"
+        try:
+            res = youtube_studio.render_youtube_video(
+                scenes=[
+                    {"visual_prompt": "Opening scene", "narration": "", "duration": 4, "motion": "zoom_in", "image_path": str(img1)},
+                    {"visual_prompt": "Second scene", "narration": "", "duration": 4, "motion": "pan_right", "image_path": str(img2)},
+                ],
+                title="unittest_yt_session",
+                model_id="local_motion",
+                aspect_ratio="16:9",
+                resolution="720p",
+                voice_id="none",
+                ambient_id="none",
+                burn_subtitles=False,
+                auto_translate=False,
+                chain_prev_frame=False,
+            )
+            self.assertTrue(res["ok"], res)
+            out1 = Path(res["abs_path"])
+            self._created_files.append(out1)
+            sid = res["session_id"]
+            self.assertTrue(sid.startswith("yt_"))
+            self.assertEqual(len(res["scene_clips"]), 2)
+            s0_path_before = res["scene_clips"][0]["clip_path"]
+            s1_path_before = res["scene_clips"][1]["clip_path"]
+            self.assertEqual(res["scene_clips"][0]["version"], 1)
+            self.assertEqual(res["scene_clips"][1]["version"], 1)
+
+            # Regenerate ONLY scene 1 (index 1)
+            re_res = youtube_session.rerender_youtube_scene(
+                session_id=sid,
+                scene_index=1,
+                scene_override={"visual_prompt": "Updated second scene", "motion": "zoom_out"},
+                new_seed=True,
+                auto_reassemble=True,
+            )
+            self.assertTrue(re_res["ok"], re_res)
+            self.assertEqual(re_res["scene_clips"][0]["version"], 1)
+            self.assertEqual(re_res["scene_clips"][0]["clip_path"], s0_path_before)
+            self.assertEqual(re_res["scene_clips"][1]["version"], 2)
+            self.assertNotEqual(re_res["scene_clips"][1]["clip_path"], s1_path_before)
+            self.assertTrue(Path(re_res["scene_clips"][1]["clip_path"]).is_file())
+            out2 = Path(re_res["video"]["abs_path"])
+            self._created_files.append(out2)
+            info2 = audio_engine.probe_media_info(out2)
+            self.assertTrue(info2["has_audio"])
+            self.assertGreater(info2["duration"], 6.0)
+        finally:
+            shutil.rmtree(youtube_session.YT_SESSIONS_DIR, ignore_errors=True)
+            youtube_session.YT_SESSIONS_DIR = orig_sessions_dir
+
+    def test_cloudflare_daily_10_photo_limit(self) -> None:
+        for _ in range(10):
+            usage_tracker.record_usage("cloudflare", "cloudflare_flux", "generate")
+        s = usage_tracker.get_usage_summary()
+        self.assertEqual(s["cf_images_today"], 10)
+        self.assertEqual(s["cf_images_limit"], 10)
+        self.assertEqual(s["cf_images_remaining"], 0)
+        allowed, used, lim = usage_tracker.check_cf_free_photo_limit(is_personal=False)
+        self.assertFalse(allowed)
+        self.assertEqual((used, lim), (10, 10))
+        allowed_personal, _, _ = usage_tracker.check_cf_free_photo_limit(is_personal=True)
+        self.assertTrue(allowed_personal)
+
+        class EmptyVault:
+            def get_raw_key(self, provider: str) -> str | None:
+                return None
+
+        blocked = generators.generate_image(
+            prompt="minimal matte black desk lamp",
+            aspect_ratio="1:1",
+            model_id="cloudflare_flux",
+            vault=EmptyVault(),  # type: ignore[arg-type]
+            auto_translate=False,
+        )
+        self.assertFalse(blocked["ok"])
+        self.assertEqual(blocked["error_code"], "CF_DAILY_LIMIT")
+
+    def test_timeline_capcut_fx_and_dsp(self) -> None:
+        c1 = self._make_sample_video("_unittest_cc1.mp4", bg=(25, 45, 70), duration=2)
+        c2 = self._make_sample_video("_unittest_cc2.mp4", bg=(70, 30, 30), duration=2)
+        mus = audio_studio.generate_music(engine_id="local_music", ambient_id="lofi_pulse", duration=4)
+        self.assertTrue(mus["ok"], mus)
+        mus_p = Path(mus["abs_path"])
+        self._created_files.append(mus_p)
+
+        res = timeline_studio.render_timeline(
+            clips=[
+                {
+                    "video_path": str(c1),
+                    "start_sec": 0,
+                    "end_sec": 2,
+                    "speed": 1.0,
+                    "volume": 1.0,
+                    "transition": "fadeblack",
+                    "transition_dur": 0.35,
+                    "filter_preset": "cinematic",
+                    "brightness": 0.05,
+                    "contrast": 1.15,
+                    "saturation": 1.2,
+                    "temperature": 20,
+                    "sharpen": 0.5,
+                    "vignette": 0.35,
+                    "zoom": 1.2,
+                    "pan_x": 15,
+                    "flip_h": True,
+                    "fade_in": 0.2,
+                    "fade_out": 0.2,
+                    "pitch_semitones": 2,
+                    "eq_bass": 4,
+                    "eq_mid": -2,
+                    "eq_treble": 3,
+                    "denoise": True,
+                    "voice_enhance": True,
+                    "reverb": "room",
+                    "pan": -0.25,
+                },
+                {
+                    "video_path": str(c2),
+                    "start_sec": 0,
+                    "end_sec": 2,
+                    "speed": 1.25,
+                    "volume": 0.9,
+                    "transition": "cut",
+                    "filter_preset": "bw",
+                    "rotation": 90,
+                },
+            ],
+            captions=[
+                {"start_sec": 0.1, "end_sec": 1.0, "text": "Kalın Çerçeve — ÇĞİÖŞÜ", "position": "bottom", "style": "bold_outline", "font_scale": 1.2, "text_color": "#FACC15"},
+                {"start_sec": 1.1, "end_sec": 2.0, "text": "Turuncu Etiket", "position": "center", "style": "neon_accent"},
+                {"start_sec": 2.1, "end_sec": 3.0, "text": "Minimal Altyazı", "position": "top", "style": "minimal"},
+            ],
+            audio_cfg={"clip_volume": 0.9, "ambient_id": "cinematic_drone", "music_volume": 0.3, "duck_music": True},
+            audio_tracks=[
+                {
+                    "audio_path": str(mus_p),
+                    "start_sec": 0.0,
+                    "end_sec": 2.5,
+                    "offset_sec": 0.2,
+                    "speed": 1.1,
+                    "volume": 0.8,
+                    "pitch_semitones": -2,
+                    "eq_bass": 3,
+                    "eq_treble": 2,
+                    "reverb": "hall",
+                    "pan": 0.3,
+                    "fade_in": 0.2,
+                    "fade_out": 0.2,
+                }
+            ],
+            aspect_ratio="16:9",
+            resolution="720p",
+            title="unittest_capcut",
+        )
+        self.assertTrue(res["ok"], res)
+        out_p = Path(res["abs_path"])
+        self._created_files.append(out_p)
+        info = audio_engine.probe_media_info(out_p)
+        self.assertTrue(info["has_audio"])
+        self.assertEqual((info["width"], info["height"]), (1280, 720))
+        self.assertGreater(info["duration"], 2.4)
+
     def test_ui_contracts_and_i18n(self) -> None:
         html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
         pro_js = (ROOT / "ui" / "pro_studio.js").read_text(encoding="utf-8")
         audio_js = (ROOT / "ui" / "audio_studio.js").read_text(encoding="utf-8")
         cf_js = (ROOT / "ui" / "cf_wizard.js").read_text(encoding="utf-8")
+        yt_js = (ROOT / "ui" / "youtube_scenes.js").read_text(encoding="utf-8")
+        insp_js = (ROOT / "ui" / "timeline_inspector.js").read_text(encoding="utf-8")
+        cap_js = (ROOT / "ui" / "timeline_capcut.js").read_text(encoding="utf-8")
+
+        # 0. Welcome v2, quality disclaimer presence, and removed 3D/Game placeholder tabs
+        self.assertIn("studio01_welcome_dismissed_v2", html)
+        self.assertIn("notice.qualityDesc", html)
+        for removed in ('id="tab-3d"', 'id="tab-game"', 'data-tab="3d"', 'data-tab="game"'):
+            self.assertNotIn(removed, html)
 
         # 1. TR / EN i18n parity
         m_tr = re.search(r"tr:\s*\{(.*?)\n\s*\},\s*\n\s*en:\s*\{", html, re.S)
@@ -604,20 +786,18 @@ class Studio01Tests(unittest.TestCase):
         # 2. All StudioAPI bridge methods called by JS exist on StudioAPI
         api_methods = {n for n in dir(app_main.StudioAPI) if not n.startswith("_")}
         called_index = set(re.findall(r"state\.api\.([a-zA-Z0-9_]+)\s*\(", html))
-        called_pro = set(re.findall(r"bridge\.([a-zA-Z0-9_]+)\s*\(", pro_js))
-        called_audio = set(re.findall(r"bridge\.([a-zA-Z0-9_]+)\s*\(", audio_js))
-        called_cf = set(re.findall(r"bridge\.([a-zA-Z0-9_]+)\s*\(", cf_js))
-        all_called = called_index | called_pro | called_audio | called_cf
+        all_called = set(called_index)
+        for src in (pro_js, audio_js, cf_js, yt_js, insp_js, cap_js):
+            all_called |= set(re.findall(r"bridge\.([a-zA-Z0-9_]+)\s*\(", src))
         missing_api = all_called - api_methods
         self.assertEqual(missing_api, set(), f"Missing StudioAPI methods: {missing_api}")
 
         # 3. All static $('id') referenced in HTML and JS files exist in DOM
         dom_ids = set(re.findall(r'\bid="([^"]+)"', html))
-        ref_ids_html = set(re.findall(r"\$\('([^']+)'\)", html))
-        ref_ids_pro = set(re.findall(r"\$\('([^']+)'\)", pro_js))
-        ref_ids_audio = set(re.findall(r"\$\('([^']+)'\)", audio_js))
-        ref_ids_cf = set(re.findall(r"\$\('([^']+)'\)", cf_js))
-        missing_ids = (ref_ids_html | ref_ids_pro | ref_ids_audio | ref_ids_cf) - dom_ids
+        ref_ids = set(re.findall(r"\$\('([^']+)'\)", html))
+        for src in (pro_js, audio_js, cf_js, yt_js, insp_js, cap_js):
+            ref_ids |= set(re.findall(r"\$\('([^']+)'\)", src))
+        missing_ids = ref_ids - dom_ids
         self.assertEqual(missing_ids, set(), f"Missing DOM IDs: {missing_ids}")
 
         # 4. Balanced braces/parens in pro_studio.js via real token scanner
@@ -668,15 +848,17 @@ class Studio01Tests(unittest.TestCase):
                 i += 1
             return "".join(out)
 
-        stripped = _strip_js(pro_js)
-        self.assertEqual(stripped.count("{"), stripped.count("}"), "Unbalanced {} in pro_studio.js")
-        self.assertEqual(stripped.count("("), stripped.count(")"), "Unbalanced () in pro_studio.js")
-        stripped_audio = _strip_js(audio_js)
-        self.assertEqual(stripped_audio.count("{"), stripped_audio.count("}"), "Unbalanced {} in audio_studio.js")
-        self.assertEqual(stripped_audio.count("("), stripped_audio.count(")"), "Unbalanced () in audio_studio.js")
-        stripped_cf = _strip_js(cf_js)
-        self.assertEqual(stripped_cf.count("{"), stripped_cf.count("}"), "Unbalanced {} in cf_wizard.js")
-        self.assertEqual(stripped_cf.count("("), stripped_cf.count(")"), "Unbalanced () in cf_wizard.js")
+        for fname, src in (
+            ("pro_studio.js", pro_js),
+            ("audio_studio.js", audio_js),
+            ("cf_wizard.js", cf_js),
+            ("youtube_scenes.js", yt_js),
+            ("timeline_inspector.js", insp_js),
+            ("timeline_capcut.js", cap_js),
+        ):
+            stripped = _strip_js(src)
+            self.assertEqual(stripped.count("{"), stripped.count("}"), f"Unbalanced {{}} in {fname}")
+            self.assertEqual(stripped.count("("), stripped.count(")"), f"Unbalanced () in {fname}")
 
 
 if __name__ == "__main__":

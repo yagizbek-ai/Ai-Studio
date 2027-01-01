@@ -558,7 +558,15 @@ def render_youtube_video(
     master_seed: int | None = None,
     vault: Vault | None = None,
 ) -> dict[str, Any]:
-    """Render a multi-scene long-form YouTube / Shorts MP4 with synced TTS, subtitles, and music."""
+    """Render a multi-scene long-form YouTube / Shorts MP4 with persistent per-scene cache."""
+    from youtube_session import (
+        _resolve_character_context,
+        create_session_dir,
+        reassemble_youtube_session,
+        render_single_scene_clip,
+        save_session_manifest,
+    )
+
     v = vault or Vault()
     model = VIDEO_MODEL_MAP.get(model_id)
     if not model:
@@ -582,10 +590,9 @@ def render_youtube_video(
     style_key = style_id if style_id in STYLE_MAP else "cinematic"
     fps = 24
 
-    music_file: Path | None = None
     if music_path:
         try:
-            music_file = load_reference_audio(music_path)
+            load_reference_audio(music_path)
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
@@ -593,24 +600,15 @@ def render_youtube_video(
     THUMBS_DIR.mkdir(parents=True, exist_ok=True)
     short_hex = uuid.uuid4().hex[:6]
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    slug = _slugify(title or cleaned[0]["visual_prompt"], max_len=24)
-    out_path = VIDEOS_DIR / f"{timestamp}_yt_{slug}_{short_hex}.mp4"
-    work_dir = VIDEOS_DIR / f"_yt_{short_hex}"
-    work_dir.mkdir(parents=True, exist_ok=True)
+    session_id, session_dir = create_session_dir(timestamp, short_hex)
 
     total = len(cleaned)
     start_t = time.perf_counter()
-    scene_files: list[Path] = []
-    total_duration = 0.0
+    scene_clips: list[dict[str, Any]] = []
 
-    # Shared identity / visual continuity state across all scenes
-    char_entry = get_character(character_id) if character_id else None
-    char_img: tuple[bytes, str] | None = None
-    if char_entry and char_entry.get("image_path"):
-        try:
-            char_img = _load_reference_image(str(char_entry["image_path"]))
-        except Exception:
-            char_img = None
+    char_entry, char_img, char_desc_en, scene_bible = _resolve_character_context(
+        character_id, title, auto_translate
+    )
     try:
         if master_seed is not None and int(master_seed) > 0:
             shared_seed = int(master_seed)
@@ -621,19 +619,7 @@ def render_youtube_video(
     except (TypeError, ValueError):
         shared_seed = random.randint(100000, 999999999)
 
-    char_desc_en = ""
-    if char_entry and str(char_entry.get("description") or "").strip():
-        char_desc_en = str(char_entry["description"]).strip()
-        if auto_translate:
-            char_desc_en, _, _ = translate_prompt_to_english(char_desc_en)
-    scene_bible = ""
-    if not char_entry and (title or "").strip():
-        bible_raw = (title or "").strip()
-        if auto_translate:
-            bible_raw, _, _ = translate_prompt_to_english(bible_raw)
-        scene_bible = f"consistent color palette, lighting, environment and subjects for '{bible_raw}'"
     prev_last_frame_path = ""
-
     _set_progress(active=True, current_scene=0, total_scenes=total, percent=2, phase="Hazırlanıyor...")
     try:
         for idx, sc in enumerate(cleaned):
@@ -645,185 +631,74 @@ def render_youtube_video(
                 percent=pct_base,
                 phase=f"Sahne {idx + 1}/{total} — Ses & görsel hazırlanıyor...",
             )
-
-            # 1. Optional neural voiceover for this scene
-            voice_file: Path | None = None
-            voice_dur = 0.0
-            narration = sc["narration"].strip()
-            if voice_id and voice_id != "none" and narration:
-                voice_file = work_dir / f"s{idx:02d}_vo.mp3"
-                voice_dur = generate_voiceover_mp3(narration, voice_id, voice_file, vault=v)
-
-            scene_dur = max(float(sc["duration"]), (voice_dur + 0.55) if voice_dur > 0 else float(sc["duration"]))
-            total_duration += scene_dur
-
-            # 2. Generate visual clip for this scene with shared identity & continuity
-            raw_clip = work_dir / f"s{idx:02d}_raw.mp4"
-            vis_prompt = sc["visual_prompt"]
-            if auto_translate:
-                vis_prompt, _, _ = translate_prompt_to_english(vis_prompt)
-            style_suffix = STYLE_MAP.get(style_key, {}).get("suffix", "")
-            if style_suffix:
-                vis_prompt = f"{vis_prompt}, {style_suffix}"
-            vis_prompt = build_consistency_prompt(vis_prompt, char_desc_en, scene_bible)
-
-            if model_id == "local_motion":
-                img_path_str = str(sc.get("image_path") or "").strip()
-                if img_path_str:
-                    base_bytes, _ = _load_reference_image(img_path_str)
-                elif char_img is not None:
-                    base_bytes, _ = _generate_base_keyframe(
-                        vis_prompt,
-                        ratio_key,
-                        v,
-                        resolution="high" if res_key == "1080p" else "medium",
-                        ref_img=char_img,
-                    )
-                else:
-                    chain_ref: tuple[bytes, str] | None = None
-                    if idx > 0 and chain_prev_frame and prev_last_frame_path:
-                        try:
-                            chain_ref = _load_reference_image(prev_last_frame_path)
-                        except Exception:
-                            chain_ref = None
-                    base_bytes, _ = _generate_base_keyframe(
-                        vis_prompt,
-                        ratio_key,
-                        v,
-                        resolution="high" if res_key == "1080p" else "medium",
-                        ref_img=chain_ref,
-                    )
-                _render_motion_mp4(
-                    base_bytes,
-                    None,
-                    raw_clip,
-                    work_dir / f"s{idx:02d}_t.jpg",
-                    target_w,
-                    target_h,
-                    max(3, int(round(scene_dur))),
-                    fps=fps,
-                    motion_id=sc["motion"],
-                )
-            else:
-                img_path_str = str(sc.get("image_path") or "").strip()
-                if img_path_str:
-                    _load_reference_image(img_path_str)
-                    anchor_path = img_path_str
-                elif idx > 0 and chain_prev_frame and prev_last_frame_path:
-                    anchor_path = prev_last_frame_path
-                elif char_entry:
-                    anchor_path = str(char_entry["image_path"])
-                else:
-                    anchor_path = ""
-                # vis_prompt already includes translation, style suffix, and character consistency prefix.
-                gen_res = generate_video(
-                    prompt=vis_prompt,
-                    mode="i2v" if anchor_path else "t2v",
-                    model_id=model_id,
-                    aspect_ratio=ratio_key,
-                    duration=min(10, max(4, int(round(scene_dur)))),
-                    resolution=res_key,
-                    motion_id=sc["motion"],
-                    style_id="none",
-                    auto_translate=False,
-                    start_frame_path=anchor_path,
-                    generate_audio=bool(model["has_audio"]),
-                    character_id="",
-                    seed=shared_seed,
-                    vault=v,
-                )
-                if not gen_res.get("ok"):
-                    raise APIError(
-                        str(gen_res.get("error") or f"Sahne {idx + 1} üretilemedi."),
-                        code=str(gen_res.get("error_code") or "API_ERROR"),
-                    )
-                generated_path = Path(gen_res["abs_path"])
-                shutil.move(str(generated_path), str(raw_clip))
-                (THUMBS_DIR / f"{generated_path.stem}.jpg").unlink(missing_ok=True)
-
-            if chain_prev_frame and idx < total - 1:
-                try:
-                    last_bytes, _ = _extract_video_frame(raw_clip, "last")
-                    lf_path = work_dir / f"s{idx:02d}_last.jpg"
-                    lf_path.write_bytes(last_bytes)
-                    prev_last_frame_path = str(lf_path)
-                except Exception:
-                    pass
-
-            # 3. Optional burned-in UTF-8 subtitle overlay
-            sub_png: Path | None = None
-            if burn_subtitles and narration:
-                sub_png = _render_subtitle_overlay(
-                    narration, target_w, target_h, work_dir / f"s{idx:02d}_sub.png"
-                )
-
-            # 4. Normalize video + subtitle + audio into matching scene MP4
-            final_scene = work_dir / f"s{idx:02d}_final.mp4"
-            _finalize_scene_clip(
-                raw_clip,
-                final_scene,
-                target_w,
-                target_h,
-                scene_dur,
+            clip_meta = render_single_scene_clip(
+                session_dir=session_dir,
+                scene_index=idx,
+                scene=sc,
+                version=1,
+                model_id=model_id,
+                aspect_ratio=ratio_key,
+                resolution=res_key,
+                style_id=style_key,
+                voice_id=voice_id,
+                burn_subtitles=burn_subtitles,
+                auto_translate=auto_translate,
+                target_w=target_w,
+                target_h=target_h,
                 fps=fps,
-                voice_path=voice_file,
-                subtitle_png=sub_png,
+                shared_seed=shared_seed,
+                char_entry=char_entry,
+                char_img=char_img,
+                char_desc_en=char_desc_en,
+                scene_bible=scene_bible,
+                prev_last_frame_path=prev_last_frame_path,
+                chain_prev_frame=chain_prev_frame,
+                vault=v,
             )
-            scene_files.append(final_scene)
+            scene_clips.append(clip_meta)
+            if clip_meta.get("last_frame_path"):
+                prev_last_frame_path = str(clip_meta["last_frame_path"])
 
-        # 5. Concatenate all scenes with locked A/V sync
+        manifest = {
+            "version": 1,
+            "session_id": session_id,
+            "title": (title or cleaned[0]["visual_prompt"]).strip(),
+            "model_id": model_id,
+            "aspect_ratio": ratio_key,
+            "resolution": res_key,
+            "style_id": style_key,
+            "voice_id": voice_id,
+            "ambient_id": ambient_id,
+            "music_path": music_path,
+            "burn_subtitles": bool(burn_subtitles),
+            "auto_translate": bool(auto_translate),
+            "character_id": character_id if char_entry else "",
+            "chain_prev_frame": bool(chain_prev_frame),
+            "master_seed": shared_seed,
+            "fps": fps,
+            "target_w": target_w,
+            "target_h": target_h,
+            "scenes": scene_clips,
+            "last_output": "",
+        }
+        save_session_manifest(session_id, manifest)
+
         _set_progress(
             active=True,
             current_scene=total,
             total_scenes=total,
-            percent=88,
+            percent=90,
             phase="Sahneler birleştiriliyor...",
         )
-        merged_mp4 = work_dir / "merged.mp4"
-        _concat_av_scenes(scene_files, merged_mp4)
+        assembled = reassemble_youtube_session(
+            session_id, ambient_id=ambient_id, music_path=music_path, vault=v
+        )
+        if not assembled.get("ok"):
+            _set_progress(active=False, error=str(assembled.get("error") or ""), phase="Hata")
+            return assembled
 
-        # 6. Optional ambient / custom background music mix underneath voiceover
-        has_bg = music_file is not None or (ambient_id and ambient_id != "none")
-        if has_bg:
-            _set_progress(
-                active=True,
-                current_scene=total,
-                total_scenes=total,
-                percent=94,
-                phase="Müzik & ortam sesi miksleniyor...",
-            )
-            # Extract merged audio track as voice bed, then mix gently with ambient/music
-            merged_vo = work_dir / "merged_vo.wav"
-            ffmpeg_exe = _get_ffmpeg_exe()
-            subprocess.run(
-                [ffmpeg_exe, "-y", "-i", str(merged_mp4), "-vn", "-c:a", "pcm_s16le", str(merged_vo)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=60,
-                creationflags=_subprocess_flags(),
-            )
-            has_speech_bed = (
-                merged_vo.is_file()
-                and merged_vo.stat().st_size > 1024
-                and (voice_id != "none" or bool(model["has_audio"]))
-            )
-            mix_audio_into_video(
-                merged_mp4,
-                out_path,
-                voice_path=merged_vo if has_speech_bed else None,
-                music_path=music_file,
-                ambient_id=ambient_id,
-                target_duration=total_duration,
-                preserve_source_audio=False,
-            )
-        else:
-            shutil.move(str(merged_mp4), str(out_path))
-
-        thumb_data_url = ensure_video_thumbnail(out_path)
-        actual_dur = probe_media_duration(out_path) or total_duration
-        size_bytes = out_path.stat().st_size
         elapsed_ms = int((time.perf_counter() - start_t) * 1000)
-
+        assembled["elapsed_ms"] = elapsed_ms
         _set_progress(active=False, current_scene=total, total_scenes=total, percent=100, phase="Tamamlandı")
         try:
             from usage_tracker import record_usage
@@ -832,39 +707,14 @@ def render_youtube_video(
             record_usage(prov, model_id, "youtube_render", count=total)
         except Exception:
             pass
-        return {
-            "ok": True,
-            "media_type": "video",
-            "source_mode": "youtube",
-            "mode": "youtube",
-            "filename": out_path.name,
-            "rel_path": f"outputs/videos/{out_path.name}",
-            "abs_path": str(out_path),
-            "thumb_data_url": thumb_data_url,
-            "width": target_w,
-            "height": target_h,
-            "aspect_ratio": ratio_key,
-            "resolution": res_key,
-            "duration": round(actual_dur, 1),
-            "scene_count": total,
-            "fps": fps,
-            "has_audio": bool((voice_id and voice_id != "none") or has_bg or model["has_audio"]),
-            "model": model_id,
-            "model_label": model["label"],
-            "elapsed_ms": elapsed_ms,
-            "size_kb": round(size_bytes / 1024, 1),
-            "size_mb": round(size_bytes / (1024 * 1024), 2),
-            "seed": shared_seed,
-            "character_id": character_id if char_entry else "",
-            "character_name": str(char_entry["name"]) if char_entry else "",
-        }
+        return assembled
     except APIError as exc:
-        out_path.unlink(missing_ok=True)
+        if not scene_clips:
+            shutil.rmtree(session_dir, ignore_errors=True)
         _set_progress(active=False, error=str(exc), phase="Hata")
         return {"ok": False, "error": str(exc), "error_code": exc.code}
     except Exception as exc:
-        out_path.unlink(missing_ok=True)
+        if not scene_clips:
+            shutil.rmtree(session_dir, ignore_errors=True)
         _set_progress(active=False, error=str(exc), phase="Hata")
         return {"ok": False, "error": str(exc), "error_code": "API_ERROR"}
-    finally:
-        shutil.rmtree(work_dir, ignore_errors=True)

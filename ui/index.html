@@ -31,6 +31,7 @@
       },
     };
   </script>
+  <link rel="stylesheet" href="timeline_capcut.css" />
   <style>
     :root {
       color-scheme: dark;
@@ -82,15 +83,6 @@
     .backdrop-dark { background: #161719 !important; }
     .backdrop-studio { background: radial-gradient(circle at 50% 42%, #32363E 0%, #161719 78%) !important; }
     .backdrop-green { background: #00B140 !important; }
-
-    .blueprint-grid {
-      background-color: var(--bg);
-      background-image:
-        radial-gradient(circle at 50% 45%, rgba(255, 79, 0, 0.05), transparent 55%),
-        linear-gradient(to right, rgba(38, 38, 38, 0.55) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(38, 38, 38, 0.55) 1px, transparent 1px);
-      background-size: 100% 100%, 32px 32px, 32px 32px;
-    }
 
     /* Dedicated docked bottom module bar (never overlaps workspace content) */
     nav[aria-label="Ana Modüller"] {
@@ -635,7 +627,7 @@
   <div id="shared-pool-banner" class="hidden shrink-0 border-b border-accent/40 bg-panel px-4 py-1.5 items-center justify-between gap-3 font-mono text-[10px]">
     <div class="flex items-center gap-2.5 min-w-0">
       <span class="bg-accent text-[#111111] font-semibold uppercase tracking-[0.1em] px-1.5 py-0.5 text-[9px] shrink-0" data-i18n="cfWiz.bannerTag">ORTAK HAVUZ</span>
-      <span class="text-ink/90 truncate" data-i18n="cfWiz.bannerText">Ortak Cloudflare havuzundasınız (30 kişi kullanırsa günlük 10.000 Neurons hızla biter). 2 dakikada ücretsiz kendi kotanızı bağlayın.</span>
+      <span class="text-ink/90 truncate" data-i18n="cfWiz.bannerText">Ortak ücretsiz katmandasınız (günlük 10 fotoğraf limiti). 2 dakikada kendi ücretsiz Cloudflare hesabınızı bağlayıp ~57 görsel/gün kotaya geçin.</span>
     </div>
     <div class="flex items-center gap-2 shrink-0">
       <button type="button" id="btn-banner-cf-wizard" data-i18n="cfWiz.bannerBtn" class="border border-accent/60 bg-accent/15 hover:bg-accent hover:text-[#111111] text-accent px-2.5 py-1 text-[9px] uppercase tracking-wider cursor-pointer transition-colors">✦ Adım Adım Kişisel Kota Kur (2 dk)</button>
@@ -1473,6 +1465,15 @@
               <button type="button" id="btn-yt-add-scene" data-i18n="yt.addScene" class="font-mono text-[9px] text-accent border border-accent/40 hover:bg-accent hover:text-[#111111] px-2 py-0.5 uppercase cursor-pointer">+ Sahne Ekle</button>
             </div>
             <div id="yt-scenes-list" class="space-y-2 max-h-64 overflow-y-auto pr-0.5"></div>
+            <div id="yt-session-bar" class="hidden border-t border-line pt-2 space-y-1.5">
+              <div class="flex items-center justify-between font-mono text-[9px]">
+                <span id="yt-session-badge" class="text-[#3BB273] uppercase tracking-wider">ÖNBELLEK · 0 sahne hazır</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" id="btn-yt-reassemble" data-i18n="yt.fastReassemble" class="border border-accent/50 bg-accent/10 hover:bg-accent hover:text-[#111111] text-accent font-mono text-[9px] uppercase py-1.5 cursor-pointer disabled:opacity-40 transition-colors">⚡ Hızlı Birleştir</button>
+                <button type="button" id="btn-yt-send-timeline" data-i18n="yt.sendTimeline" class="border border-[#3BB273]/50 bg-[#3BB273]/10 hover:bg-[#3BB273] hover:text-[#111111] text-[#3BB273] font-mono text-[9px] uppercase py-1.5 cursor-pointer disabled:opacity-40 transition-colors">▦ Kurguya Gönder</button>
+              </div>
+            </div>
           </div>
 
           <!-- Aspect Ratio -->
@@ -2000,6 +2001,10 @@
               <input id="tl-master-loudnorm" type="checkbox" class="w-3.5 h-3.5 accent-[#EA5A1C]" />
               <span data-i18n="tl.masterLoudnorm">YouTube Ses Seviyesi (-14 LUFS)</span>
             </label>
+            <label class="flex items-center gap-2 text-ink cursor-pointer select-none">
+              <input id="tl-duck-music" type="checkbox" checked class="w-3.5 h-3.5 accent-[#EA5A1C]" />
+              <span data-i18n="tl.duckMusic">Konuşurken Müziği Kıs (Ducking)</span>
+            </label>
           </div>
 
           <!-- T1 Captions -->
@@ -2025,6 +2030,7 @@
             <span id="tl-stage-filename" class="text-ink truncate">—</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="btn-tl-toggle-inspector" data-i18n="tl.inspectorBtn" class="border border-line bg-panel hover:border-accent text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer">Denetçi</button>
             <button type="button" id="btn-tl-clear-all" data-i18n="tl.clearAll" class="border border-line bg-panel hover:border-[#EF4444] hover:text-[#EF4444] text-muted px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer">Temizle</button>
             <button type="button" id="btn-tl-open-folder" data-i18n="canvas.openFolder" class="border border-line bg-panel hover:border-accent text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer">Klasörde Aç</button>
             <button type="button" id="btn-tl-send-video" data-i18n="tl.toVideoStudio" disabled class="border border-accent/50 bg-accent/10 hover:bg-accent hover:text-[#161719] text-accent px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed">→ Video Stüdyosu</button>
@@ -2038,40 +2044,82 @@
           <p class="font-mono text-[10px] text-muted" data-i18n="tl.dropDesc">MP4/WEBM/MOV → V1 · MP3/WAV/OGG/M4A/FLAC → Ses Kanalı</p>
         </div>
 
-        <!-- Top Preview Monitor Area -->
-        <div class="flex-1 min-h-0 flex flex-col items-center justify-center p-5 overflow-y-auto">
-          <div id="tl-preview-empty" class="flex flex-col items-center justify-center text-center max-w-md border border-dashed border-line bg-panel/70 px-8 py-10">
-            <span class="font-mono text-[10px] tracking-[0.14em] uppercase text-accent border border-accent/40 px-2 py-0.5 mb-3">TIMELINE // V1 + A1 + A2 + T1</span>
-            <p class="font-mono text-xs uppercase tracking-[0.12em] text-ink" data-i18n="tl.previewEmptyTitle">KURGU ÖNİZLEME HAZIR</p>
-            <p class="text-xs text-muted mt-2 leading-relaxed" data-i18n="tl.previewEmptyDesc">
-              Sol paneldeki üretilen videoları aşağıdaki zaman çizelgesine sürükleyin, + ile ekleyin veya bilgisayarınızdan MP4/WEBM/MOV bırakın.
-            </p>
+        <!-- Top Preview Monitor + Collapsible CapCut Inspector Row -->
+        <div class="flex-1 min-h-0 flex overflow-hidden">
+          <div class="flex-1 min-w-0 flex flex-col items-center justify-center p-4 overflow-y-auto">
+            <div id="tl-preview-empty" class="flex flex-col items-center justify-center text-center max-w-md border border-dashed border-line bg-panel/70 px-8 py-10">
+              <span class="font-mono text-[10px] tracking-[0.14em] uppercase text-accent border border-accent/40 px-2 py-0.5 mb-3">TIMELINE // V1 + A1 + A2 + T1</span>
+              <p class="font-mono text-xs uppercase tracking-[0.12em] text-ink" data-i18n="tl.previewEmptyTitle">KURGU ÖNİZLEME HAZIR</p>
+              <p class="text-xs text-muted mt-2 leading-relaxed" data-i18n="tl.previewEmptyDesc">
+                Sol paneldeki üretilen videoları aşağıdaki zaman çizelgesine sürükleyin, + ile ekleyin veya bilgisayarınızdan MP4/WEBM/MOV bırakın.
+              </p>
+            </div>
+
+            <div id="tl-loading-state" class="hidden flex-col items-center justify-center w-full max-w-md border border-accent/40 bg-panel p-6 gap-2.5">
+              <span class="font-mono text-[11px] uppercase tracking-[0.14em] text-ink" data-i18n="tl.rendering">TİMELİNE RENDER EDİLİYOR...</span>
+              <div class="w-full h-1.5 bg-bg border border-line overflow-hidden">
+                <div id="tl-progress-fill" class="h-full bg-accent transition-[width] duration-200" style="width: 15%"></div>
+              </div>
+              <span id="tl-loading-timer" class="font-mono text-[11px] text-accent">0.0s</span>
+            </div>
+
+            <div id="tl-preview-wrap" class="hidden flex-col items-center justify-center max-w-full max-h-full gap-2">
+              <div id="tl-preview-frame" class="border border-line bg-panel p-2">
+                <video id="tl-preview-video" controls playsinline class="max-h-[calc(100vh-410px)] max-w-full block bg-[#0a0a0a]"></video>
+                <div id="tl-live-caption-overlay"></div>
+              </div>
+              <span id="tl-preview-meta" class="font-mono text-[10px] text-muted text-center"></span>
+            </div>
           </div>
 
-          <div id="tl-loading-state" class="hidden flex-col items-center justify-center w-full max-w-md border border-accent/40 bg-panel p-6 gap-2.5">
-            <span class="font-mono text-[11px] uppercase tracking-[0.14em] text-ink" data-i18n="tl.rendering">TİMELİNE RENDER EDİLİYOR...</span>
-            <div class="w-full h-1.5 bg-bg border border-line overflow-hidden">
-              <div id="tl-progress-fill" class="h-full bg-accent transition-[width] duration-200" style="width: 15%"></div>
+          <!-- CapCut Inspector Panel (Color, Transform, Speed, Audio EQ/Pitch/NR, AI Scene Regen) -->
+          <aside id="tl-inspector-panel">
+            <div class="px-3 py-2 border-b border-line flex items-center justify-between gap-2 shrink-0">
+              <span id="tl-inspector-title" class="font-mono text-[10px] uppercase tracking-[0.1em] text-accent truncate">DENETÇİ</span>
+              <button type="button" id="btn-tl-inspector-close" aria-label="Kapat" class="text-muted hover:text-ink bg-transparent border-0 text-sm leading-none cursor-pointer px-1">×</button>
             </div>
-            <span id="tl-loading-timer" class="font-mono text-[11px] text-accent">0.0s</span>
-          </div>
-
-          <div id="tl-preview-wrap" class="hidden flex-col items-center justify-center max-w-full max-h-full gap-2">
-            <div class="border border-line bg-panel p-2">
-              <video id="tl-preview-video" controls playsinline class="max-h-[calc(100vh-370px)] max-w-full block bg-[#0a0a0a]"></video>
-            </div>
-            <span id="tl-preview-meta" class="font-mono text-[10px] text-muted text-center"></span>
-          </div>
+            <div id="tl-inspector-tabs" class="flex items-center gap-1 px-2.5 pt-2 pb-1.5 shrink-0"></div>
+            <div id="tl-inspector-body" class="flex-1 overflow-y-auto px-3 py-2 space-y-2.5"></div>
+          </aside>
         </div>
 
-        <!-- Always-Visible Multi-Track Drop-Target Timeline Board -->
-        <div id="vid-timeline-board" class="flex flex-col w-full border-t border-accent/40 bg-[#141414] px-4 py-3 gap-2 shrink-0 transition-colors">
+        <!-- Always-Visible Multi-Track CapCut Drop-Target Timeline Board -->
+        <div id="vid-timeline-board" class="flex flex-col w-full border-t border-accent/40 bg-[#141414] px-4 py-2.5 gap-2 shrink-0 transition-colors">
+          <!-- CapCut Transport & Edit Toolbar -->
+          <div id="tl-capcut-bar">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" id="btn-tl-undo" class="tl-tool-btn" title="Ctrl+Z" disabled>↶</button>
+              <button type="button" id="btn-tl-redo" class="tl-tool-btn" title="Ctrl+Y" disabled>↷</button>
+              <span class="w-[1px] h-4 bg-line mx-0.5"></span>
+              <button type="button" id="btn-tl-reset-head" class="tl-tool-btn" title="Başa Dön">|◀</button>
+              <button type="button" id="btn-tl-play" class="tl-tool-btn is-primary" title="Space">▶</button>
+              <span id="tl-timecode" class="font-mono text-[10px] text-ink px-1.5">00:00.0 / 00:00.0</span>
+              <span class="w-[1px] h-4 bg-line mx-0.5"></span>
+              <button type="button" id="btn-tl-split" class="tl-tool-btn" title="Ctrl+B" disabled>✂ Böl</button>
+              <button type="button" id="btn-tl-dup" class="tl-tool-btn" disabled>⧉ Kopyala</button>
+              <button type="button" id="btn-tl-extract-audio" class="tl-tool-btn" disabled>♪ Sesi Ayır</button>
+              <button type="button" id="btn-tl-del-selected" class="tl-tool-btn" disabled>× Sil</button>
+            </div>
+            <div class="flex items-center gap-1.5 font-mono text-[9px] text-muted">
+              <button type="button" id="btn-tl-zoom-out" class="tl-tool-btn">−</button>
+              <input id="tl-zoom-slider" type="range" min="20" max="120" value="42" class="w-20 accent-[#EA5A1C]" />
+              <button type="button" id="btn-tl-zoom-in" class="tl-tool-btn">+</button>
+            </div>
+          </div>
+
+          <!-- Scrubbable Time Ruler & Playhead -->
+          <div id="tl-ruler-wrap">
+            <div id="tl-ruler"></div>
+            <div id="tl-playhead" style="left:0px"></div>
+          </div>
+
           <div class="flex items-center justify-between font-mono text-[9px] uppercase tracking-wider text-muted">
             <span class="text-accent">V1 // VIDEO TRACK &amp; TRANSITIONS (XFADE) — SÜRÜKLE &amp; BIRAK</span>
             <span id="tl-waveform-empty" class="text-muted">A1/A2 —</span>
           </div>
-          <div id="tl-clips-track" class="flex items-stretch gap-2 overflow-x-auto pb-1 min-h-[82px]"></div>
-          <div class="border-t border-line pt-2 space-y-1.5">
+          <div id="tl-clips-track" class="flex items-stretch gap-2 overflow-x-auto pb-1 min-h-[78px]"></div>
+          <div id="tl-caption-lane" class="border-t border-line/70 pt-1"></div>
+          <div class="border-t border-line pt-1.5 space-y-1">
             <div class="flex items-center justify-between font-mono text-[9px] uppercase tracking-wider text-muted">
               <span class="text-ink" data-i18n="tl.audioTrackLabel">A-TRACK // SES KANALLARI (HIZ · KIRP · KONUM · SES)</span>
               <div class="flex items-center gap-2">
@@ -2079,10 +2127,10 @@
                 <button type="button" id="btn-tl-track-add-audio" data-i18n="tl.addAudioTrack" class="border border-accent/50 bg-accent/10 hover:bg-accent hover:text-[#161719] text-accent px-2 py-0.5 uppercase cursor-pointer">+ Ses Ekle</button>
               </div>
             </div>
-            <div id="tl-audio-tracks" class="flex items-stretch gap-2 overflow-x-auto pb-1 min-h-[68px]"></div>
+            <div id="tl-audio-tracks" class="flex items-stretch gap-2 overflow-x-auto pb-1 min-h-[62px]"></div>
             <audio id="tl-audio-preview" class="hidden"></audio>
           </div>
-          <div id="tl-waveform-box" class="w-full h-9 bg-bg border border-line flex items-center justify-center overflow-hidden">
+          <div id="tl-waveform-box" class="w-full h-8 bg-bg border border-line flex items-center justify-center overflow-hidden">
             <img id="tl-waveform-img" alt="Audio Waveform" class="hidden w-full h-full object-fill" />
           </div>
         </div>
@@ -2486,60 +2534,6 @@
       </div>
     </section>
 
-    <!-- TAB 5: 3D PLACEHOLDER -->
-    <section id="tab-3d" class="tab-view flex-col blueprint-grid items-center justify-center p-6 pb-6">
-      <div class="border border-line bg-panel max-w-md w-full p-7">
-        <div class="flex items-center justify-between mb-5">
-          <span class="font-mono text-[10px] tracking-[0.14em] uppercase text-muted">MOD-03 // 3D</span>
-          <span class="font-mono text-[10px] uppercase tracking-wider text-accent border border-accent/40 px-2 py-0.5" data-i18n="common.roadmap">YOL HARİTASI</span>
-        </div>
-        <h2 class="text-xl font-semibold tracking-tight" data-i18n="common.comingSoon">Modül Hazırlanıyor</h2>
-        <p class="text-sm text-muted mt-2 leading-relaxed" data-i18n="threeD.desc">
-          Tek görselden veya metinden PBR dokulu GLB/OBJ 3D model üretim modülü hazırlanıyor.
-        </p>
-        <div class="border-t border-line mt-5 pt-4 flex flex-wrap gap-2 font-mono text-[10px] text-muted">
-          <span class="border border-line bg-bg px-2 py-1">MESH GEN</span>
-          <span class="border border-line bg-bg px-2 py-1">PBR TEXTURES</span>
-          <span class="border border-line bg-bg px-2 py-1">GLB / OBJ</span>
-        </div>
-        <button
-          type="button"
-          data-jump="photo"
-          data-i18n="common.backToPhoto"
-          class="mt-6 w-full border border-line bg-bg hover:border-accent text-ink font-mono text-[11px] uppercase tracking-[0.12em] py-2.5 cursor-pointer"
-        >
-          Fotoğraf Stüdyosuna Dön
-        </button>
-      </div>
-    </section>
-
-    <!-- TAB 6: OYUN PLACEHOLDER -->
-    <section id="tab-game" class="tab-view flex-col blueprint-grid items-center justify-center p-6 pb-6">
-      <div class="border border-line bg-panel max-w-md w-full p-7">
-        <div class="flex items-center justify-between mb-5">
-          <span class="font-mono text-[10px] tracking-[0.14em] uppercase text-muted">MOD-04 // GAME</span>
-          <span class="font-mono text-[10px] uppercase tracking-wider text-accent border border-accent/40 px-2 py-0.5" data-i18n="common.roadmap">YOL HARİTASI</span>
-        </div>
-        <h2 class="text-xl font-semibold tracking-tight" data-i18n="common.comingSoon">Modül Hazırlanıyor</h2>
-        <p class="text-sm text-muted mt-2 leading-relaxed" data-i18n="game.desc">
-          Sprite sheet, tilemap, konsept varlık ve oyun içi doku üretim araçları planlanıyor.
-        </p>
-        <div class="border-t border-line mt-5 pt-4 flex flex-wrap gap-2 font-mono text-[10px] text-muted">
-          <span class="border border-line bg-bg px-2 py-1">SPRITE SHEET</span>
-          <span class="border border-line bg-bg px-2 py-1">TILEMAPS</span>
-          <span class="border border-line bg-bg px-2 py-1">UI ASSETS</span>
-        </div>
-        <button
-          type="button"
-          data-jump="photo"
-          data-i18n="common.backToPhoto"
-          class="mt-6 w-full border border-line bg-bg hover:border-accent text-ink font-mono text-[11px] uppercase tracking-[0.12em] py-2.5 cursor-pointer"
-        >
-          Fotoğraf Stüdyosuna Dön
-        </button>
-      </div>
-    </section>
-
   </main>
 
   <!-- DEDICATED BOTTOM DOCK BAR (never overlaps workspace content) -->
@@ -2586,29 +2580,9 @@
         <span data-i18n="dock.audio">Ses</span>
       </button>
 
-      <button type="button" class="dock-btn" data-tab="3d" title="Alt+5">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"></path>
-          <polyline points="3 7 12 12 21 7"></polyline>
-          <line x1="12" y1="22" x2="12" y2="12"></line>
-        </svg>
-        <span>3D</span>
-      </button>
-
-      <button type="button" class="dock-btn" data-tab="game" title="Alt+6">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <rect x="2" y="6" width="20" height="12"></rect>
-          <line x1="6" y1="12" x2="10" y2="12"></line>
-          <line x1="8" y1="10" x2="8" y2="14"></line>
-          <circle cx="15.5" cy="11" r="1"></circle>
-          <circle cx="17.5" cy="13" r="1"></circle>
-        </svg>
-        <span data-i18n="dock.game">Oyun</span>
-      </button>
-
       <span class="w-[1px] h-5 bg-line mx-1"></span>
 
-      <button type="button" class="dock-btn" data-tab="gallery" title="Alt+7">
+      <button type="button" class="dock-btn" data-tab="gallery" title="Alt+5">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <rect x="3" y="3" width="7" height="7"></rect>
           <rect x="14" y="3" width="7" height="7"></rect>
@@ -2618,7 +2592,7 @@
         <span data-i18n="dock.gallery">Galeri</span>
       </button>
 
-      <button type="button" class="dock-btn" data-tab="settings" title="Alt+8">
+      <button type="button" class="dock-btn" data-tab="settings" title="Alt+6">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <circle cx="12" cy="12" r="3"></circle>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-2 2-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21h-3v-.09A1.65 1.65 0 0 0 10 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06-2-2 .06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3v-3h.09A1.65 1.65 0 0 0 4.6 10a1.65 1.65 0 0 0-.33-1.82l-.06-.06 2-2 .06.06A1.65 1.65 0 0 0 8.09 6.5a1.65 1.65 0 0 0 1-1.51V4h3v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06 2 2-.06.06a1.65 1.65 0 0 0-.33 1.82V10c0 .66.39 1.26 1 1.51H21v3h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -2653,16 +2627,26 @@
           Uygulamayı kurulumdan hemen sonra API anahtarı girmeden ücretsiz kullanmaya başlayabilirsiniz. Mevcut limitler ve seçenekler aşağıdadır:
         </p>
 
+        <div class="border border-[#F59E0B]/60 bg-[#F59E0B]/10 p-3.5 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] font-semibold text-[#FCD34D]" data-i18n="notice.qualityTitle">Ücretsiz Araçlar Hakkında Önemli Bilgilendirme</span>
+            <span class="font-mono text-[9px] uppercase tracking-wider text-[#FCD34D] border border-[#F59E0B]/50 px-1.5 py-0.5 shrink-0" data-i18n="notice.qualityBadge">ÖNEMLİ</span>
+          </div>
+          <p class="text-xs text-ink/90 leading-relaxed" data-i18n="notice.qualityDesc">
+            Dahili ücretsiz fotoğraf, video ve ses araçları hızlı deneme ve başlangıç içindir; sonuçlar her zaman profesyonel veya stüdyo kalitesinde olmayabilir (görsel tutarsızlık, kalite/süre sınırları, yoğunluk beklemeleri ve günlük 10 fotoğraf limiti bulunabilir). Profesyonel ve yüksek tutarlılıklı sonuçlar için Ayarlar (BYOK) sekmesinden kendi resmi API anahtarlarınızı (Google Gemini, OpenAI, Kling AI) eklemeniz önerilir.
+          </p>
+        </div>
+
         <div class="border border-line bg-bg p-3.5 space-y-1.5">
           <div class="flex items-center justify-between gap-2">
             <span class="font-mono text-[11px] font-medium text-ink">Cloudflare Workers AI · FLUX.1 Schnell</span>
-            <span class="font-mono text-[9px] uppercase tracking-wider text-accent border border-accent/40 px-1.5 py-0.5 shrink-0" data-i18n="notice.cfBadge">Filigransız · Ortak Havuz</span>
+            <span class="font-mono text-[9px] uppercase tracking-wider text-accent border border-accent/40 px-1.5 py-0.5 shrink-0" data-i18n="notice.cfBadge">Filigransız · 10/Gün</span>
           </div>
           <p class="text-xs text-muted leading-relaxed" data-i18n="notice.cfDesc">
-            Anahtarsız çalışır; sıfırdan üretim (FLUX.1 Schnell) ve fotoğraf düzenleme / bölgesel seçim (FLUX.2 Klein 4B) destekler (~55–170 görsel/gün).
+            Anahtarsız çalışır; sıfırdan üretim (FLUX.1 Schnell) ve fotoğraf düzenleme / bölgesel seçim (FLUX.2 Klein 4B) destekler (günlük 10 ücretsiz fotoğraf).
           </p>
           <div class="mt-1.5 border-l-2 border-accent bg-panel/80 px-2.5 py-1.5 text-[11px] leading-relaxed text-ink/90" data-i18n="notice.cfSharedNote">
-            Ortak Havuz Bilgisi: Varsayılan anahtarsız proxy, tüm kullanıcılar arasında ortak günlük 10.000 Neurons ücretsiz kotasını paylaşır (00:00 UTC sıfırlanır; ücret kesmez). Kendi izole günlük 10.000 Neurons kotanız için Ayarlar → Cloudflare bölümüne ücretsiz kendi ACCOUNT_ID:API_TOKEN bilginizi veya Worker adresinizi girin.
+            Ortak Havuz Bilgisi: Varsayılan anahtarsız proxy, IP başına günlük 10 fotoğraf ücretsiz limiti uygular (00:00 UTC sıfırlanır; ücret kesmez). Kendi izole günlük 10.000 Neurons kotanız (~57 görsel/gün) için Ayarlar → Cloudflare bölümüne ücretsiz kendi ACCOUNT_ID:API_TOKEN bilginizi veya Worker adresinizi girin.
           </div>
           <button type="button" id="btn-welcome-cf-wizard" data-i18n="cfWiz.welcomeBtn" class="mt-2 w-full border border-accent/60 bg-accent/10 hover:bg-accent hover:text-[#111111] text-accent font-mono text-[10px] font-semibold uppercase tracking-wider py-2 cursor-pointer transition-colors">
             ✦ Kendi Ücretsiz Cloudflare Hesabını Bağla (Adım Adım)
@@ -3085,9 +3069,6 @@
           'header.infoBtn': '? BİLGİ',
           'header.vaultActive': 'Yerel Kasa Aktif',
           'common.active': 'AKTİF',
-          'common.roadmap': 'YOL HARİTASI',
-          'common.comingSoon': 'Modül Hazırlanıyor',
-          'common.backToPhoto': 'Fotoğraf Stüdyosuna Dön',
           'photo.modCode': 'MOD-01 // GÖRSEL',
           'photo.title': 'Fotoğraf Üretimi',
           'photo.editMode': 'Düzenleme Modu',
@@ -3233,19 +3214,19 @@
           'toast.vidDeleted': 'Video silindi.',
           'toast.vidFrameSet': 'Fotoğraf Video Stüdyosuna gönderildi.',
           'dyn.vidPromptPlaceholder': 'Örn: ıslak karanlık yolda ilerleyen mat siyah spor araba, yavaş kamera takibi, turuncu yansımalar...',
-          'threeD.desc': 'Tek görselden veya metinden PBR dokulu GLB/OBJ 3D model üretim modülü hazırlanıyor.',
-          'game.desc': 'Sprite sheet, tilemap, konsept varlık ve oyun içi doku üretim araçları planlanıyor.',
           'dock.photo': 'Fotoğraf',
           'dock.video': 'Video',
-          'dock.game': 'Oyun',
           'dock.gallery': 'Galeri',
           'dock.settings': 'Ayarlar',
           'notice.badge': 'DİKKAT',
           'notice.title': 'Ücretsiz Kullanım & Limit Bilgisi',
           'notice.intro': 'Uygulamayı kurulumdan hemen sonra API anahtarı girmeden ücretsiz kullanmaya başlayabilirsiniz. Mevcut limitler ve seçenekler aşağıdadır:',
-          'notice.cfBadge': 'Filigransız · Ortak Havuz',
-          'notice.cfDesc': 'Anahtarsız çalışır; sıfırdan üretim (FLUX.1 Schnell) ve fotoğraf düzenleme / bölgesel seçim (FLUX.2 Klein 4B) destekler (~55–170 görsel/gün).',
-          'notice.cfSharedNote': 'Ortak Havuz Bilgisi: Varsayılan anahtarsız proxy, tüm kullanıcılar arasında ortak günlük 10.000 Neurons ücretsiz kotasını paylaşır (00:00 UTC sıfırlanır; ücret kesmez). Kendi izole günlük 10.000 Neurons kotanız için Ayarlar → Cloudflare bölümüne ücretsiz kendi ACCOUNT_ID:API_TOKEN bilginizi veya Worker adresinizi girin.',
+          'notice.qualityTitle': 'Ücretsiz Araçlar Hakkında Önemli Bilgilendirme',
+          'notice.qualityBadge': 'ÖNEMLİ',
+          'notice.qualityDesc': 'Dahili ücretsiz fotoğraf, video ve ses araçları hızlı deneme ve başlangıç içindir; sonuçlar her zaman profesyonel veya stüdyo kalitesinde olmayabilir (görsel tutarsızlık, kalite/süre sınırları, yoğunluk beklemeleri ve günlük 10 fotoğraf limiti bulunabilir). Profesyonel ve yüksek tutarlılıklı sonuçlar için Ayarlar (BYOK) sekmesinden kendi resmi API anahtarlarınızı (Google Gemini, OpenAI, Kling AI) eklemeniz önerilir.',
+          'notice.cfBadge': 'Filigransız · 10/Gün',
+          'notice.cfDesc': 'Anahtarsız çalışır; sıfırdan üretim (FLUX.1 Schnell) ve fotoğraf düzenleme / bölgesel seçim (FLUX.2 Klein 4B) destekler (günlük 10 ücretsiz fotoğraf).',
+          'notice.cfSharedNote': 'Ortak Havuz Bilgisi: Varsayılan anahtarsız proxy, IP başına günlük 10 fotoğraf ücretsiz limiti uygular (00:00 UTC sıfırlanır; ücret kesmez). Kendi izole günlük 10.000 Neurons kotanız (~57 görsel/gün) için Ayarlar → Cloudflare bölümüne ücretsiz kendi ACCOUNT_ID:API_TOKEN bilginizi veya Worker adresinizi girin.',
           'notice.polBadge': 'Yedek Ücretsiz',
           'notice.polDesc': 'Anahtarsız ikinci ücretsiz seçenektir. Ağ başına 45 saniyede 1 görsel sınırı vardır ve köşede küçük filigran içerir.',
           'notice.byokTitle': 'Kendi API Anahtarın (BYOK)',
@@ -3295,7 +3276,7 @@
           'dyn.needMaskStroke': 'Lütfen önce fırçayla değiştirmek istediğiniz bölgeyi boyayın.',
           'dyn.genFail': 'Görsel üretimi başarısız oldu.',
           'dyn.hintPollinations': 'Ücretsiz servis: ağ başına ~45 sn’de 1 görsel limiti vardır.',
-          'dyn.hintCloudflare': 'Ücretsiz & filigransız! Üretim (FLUX.1) ve düzenleme (FLUX.2 Klein) destekler.',
+          'dyn.hintCloudflare': 'Ücretsiz & filigransız (günlük 10 fotoğraf limiti)! Üretim (FLUX.1) ve düzenleme (FLUX.2 Klein) destekler.',
           'dyn.hintByok': 'Seçili model yerel kasadaki API anahtarınızla çalışır.',
           'dyn.imagesUnit': 'görsel',
           'dyn.vaultKeyring': 'OS Şifreli Kasa (Keyring)',
@@ -3392,7 +3373,7 @@
           'tour.s1Title': 'Üst Durum Çubuğu',
           'tour.s1Body': 'Buradan TR / EN dilini değiştirebilir, bu rehberi (? REHBER) veya ücretsiz limit bilgisini (? BİLGİ) tekrar açabilir ve yerel şifreli kasanın durumunu görebilirsiniz.',
           'tour.s2Title': 'Alt Modül Çubuğu (Dock)',
-          'tour.s2Body': 'Fotoğraf, Video, 3D (yakında), Oyun (yakında), Galeri ve Ayarlar sekmeleri arasında tek tıkla geçiş yapın.',
+          'tour.s2Body': 'Fotoğraf, Video, Kurgu, Ses, Galeri ve Ayarlar sekmeleri arasında tek tıkla geçiş yapın.',
           'tour.s3Title': 'Fotoğraf Kontrol Paneli',
           'tour.s3Body': 'Türkçe veya İngilizce prompt yazın, ✦ Güçlendir ile detay ekleyin, Instagram/YouTube boyutlarını ve 10 hazır stili seçip üretin.',
           'tour.s4Title': 'Tuval Araç Çubuğu',
@@ -3423,7 +3404,7 @@
           'pro.batchTitle': "4'lü Varyasyon Sonuçları",
           'pro.applyBtn': 'Uygula',
           'pro.usageTitle': 'Kullanım, Kota & Tahmini Maliyet',
-          'pro.usageDesc': 'Yerel sayaç · Cloudflare 10.000 Neurons ücretsiz kota ve yaklaşık BYOK USD tahmini.',
+          'pro.usageDesc': 'Yerel sayaç · Ücretsiz günlük 10 fotoğraf kotası / kişisel 10.000 Neurons ve yaklaşık BYOK USD tahmini.',
           'pro.usageReset': 'Sayacı Sıfırla',
           'pro.usageToday': 'Bugün (BYOK)',
           'pro.usageMonth': 'Bu Ay (BYOK)',
@@ -3554,11 +3535,11 @@
           'audioStudio.sentToVideo': 'Ses dosyası Video Stüdyosu arka plan müziğine eklendi.',
           'audioStudio.copied': 'Panoya kopyalandı.',
           'cfWiz.bannerTag': 'ORTAK HAVUZ',
-          'cfWiz.bannerText': 'Ortak Cloudflare havuzundasınız (30 kişi kullanırsa günlük 10.000 Neurons hızla biter). 2 dakikada ücretsiz kendi kotanızı bağlayın.',
+          'cfWiz.bannerText': 'Ortak ücretsiz katmandasınız (günlük 10 fotoğraf limiti). 2 dakikada kendi ücretsiz Cloudflare hesabınızı bağlayıp ~57 görsel/gün kotaya geçin.',
           'cfWiz.bannerBtn': '✦ Adım Adım Kişisel Kota Kur (2 dk)',
           'cfWiz.welcomeBtn': '✦ Kendi Ücretsiz Cloudflare Hesabını Bağla (Adım Adım)',
           'cfWiz.settingsTitle': 'Cloudflare Kişisel Ücretsiz Kota',
-          'cfWiz.settingsDescShared': 'Şu an tüm kullanıcılarla paylaşılan ortak ücretsiz havuzu kullanıyorsunuz (30 kişi kullanırsa hızla biter). 2 dakikada ücretsiz kendi hesabınızı bağlayabilirsiniz.',
+          'cfWiz.settingsDescShared': 'Şu an ortak ücretsiz katmanı kullanıyorsunuz (günlük 10 fotoğraf limiti). 2 dakikada ücretsiz kendi hesabınızı bağlayarak ~57 görsel/gün kişisel kotaya geçebilirsiniz.',
           'cfWiz.settingsDescPersonal': 'Kendi ücretsiz Cloudflare hesabınız bağlı. Günlük 10.000 Neurons kotanız tamamen size özeldir.',
           'cfWiz.settingsBtnSetup': '✦ Adım Adım Kurulum Sihirbazı (2 dk)',
           'cfWiz.settingsBtnManage': 'Kurulum Özeti / Yenile',
@@ -3623,6 +3604,14 @@
           'tl.stageTitle': 'KURGU SAHNESİ',
           'tl.clearAll': 'Temizle',
           'tl.toVideoStudio': '→ Video Stüdyosu',
+          'tl.inspectorBtn': 'Denetçi',
+          'tl.duckMusic': 'Konuşurken Müziği Kıs (Ducking)',
+          'yt.fastReassemble': '⚡ Hızlı Birleştir',
+          'yt.sendTimeline': '▦ Kurguya Gönder',
+          'yt.previewScene': 'Sahneyi Önizle',
+          'yt.regenSceneBtn': '↻ Yenile',
+          'yt.regenSceneTip': 'Yalnızca bu sahneyi yeniden üret ve videoyu birleştir',
+          'yt.reassembleOk': 'Video önbellekteki sahnelerden hızla birleştirildi.',
           'tl.dropTitle': 'VİDEOLARI ZAMAN ÇİZELGESİNE BIRAK',
           'tl.dropDesc': 'MP4, WEBM veya MOV dosyaları doğrudan V1 kanalına eklenir',
           'tl.previewEmptyTitle': 'KURGU ÖNİZLEME HAZIR',
@@ -3654,9 +3643,6 @@
           'header.infoBtn': '? INFO',
           'header.vaultActive': 'Local Vault Active',
           'common.active': 'ACTIVE',
-          'common.roadmap': 'ROADMAP',
-          'common.comingSoon': 'Module in Progress',
-          'common.backToPhoto': 'Back to Photo Studio',
           'photo.modCode': 'MOD-01 // IMAGE',
           'photo.title': 'Photo Generation',
           'photo.editMode': 'Edit Mode',
@@ -3802,19 +3788,19 @@
           'toast.vidDeleted': 'Video deleted.',
           'toast.vidFrameSet': 'Photo sent to Video Studio.',
           'dyn.vidPromptPlaceholder': 'e.g. matte black sports car rolling across a wet dark studio floor, slow tracking shot, orange reflections...',
-          'threeD.desc': 'Text/image to PBR-textured GLB/OBJ 3D model generation is currently in progress.',
-          'game.desc': 'Sprite sheets, tilemaps, concept art, and game texture tools are on the roadmap.',
           'dock.photo': 'Photo',
           'dock.video': 'Video',
-          'dock.game': 'Game',
           'dock.gallery': 'Gallery',
           'dock.settings': 'Settings',
           'notice.badge': 'NOTICE',
           'notice.title': 'Free Tier & Limit Info',
           'notice.intro': 'You can start using Prometheus right away without any API key. Current free limits and options:',
-          'notice.cfBadge': 'No Watermark · Shared Pool',
-          'notice.cfDesc': 'Works keyless with text-to-image (FLUX.1 Schnell) and photo / regional editing (FLUX.2 Klein 4B) (~55–170 images/day).',
-          'notice.cfSharedNote': 'Shared Pool Notice: The default keyless proxy shares a single 10,000 Neurons/day free pool across all users (resets 00:00 UTC; no billing). For your own private, isolated 10,000 Neurons/day free quota, enter your free Cloudflare ACCOUNT_ID:API_TOKEN or Worker URL in Settings → Cloudflare.',
+          'notice.qualityTitle': 'Important Note on Built-In Free Tools',
+          'notice.qualityBadge': 'IMPORTANT',
+          'notice.qualityDesc': 'Built-in free photo, video, and audio engines are meant for quick testing and getting started; outputs may not always match professional studio quality (lower consistency, resolution/duration caps, queue waits, and a 10 photos/day free limit apply). For professional, reliable results, add your own official API keys (Google Gemini, OpenAI, Kling AI) in Settings (BYOK).',
+          'notice.cfBadge': 'No Watermark · 10/Day',
+          'notice.cfDesc': 'Works keyless with text-to-image (FLUX.1 Schnell) and photo / regional editing (FLUX.2 Klein 4B) (10 free photos/day).',
+          'notice.cfSharedNote': 'Shared Pool Notice: The default keyless proxy enforces a 10 free photos/day limit per IP (resets 00:00 UTC; no billing). For your own private, isolated 10,000 Neurons/day quota (~57 images/day), enter your free Cloudflare ACCOUNT_ID:API_TOKEN or Worker URL in Settings → Cloudflare.',
           'notice.polBadge': 'Free Backup',
           'notice.polDesc': 'Second keyless free option. Rate-limited to 1 image every 45 seconds per network with a small corner watermark.',
           'notice.byokTitle': 'Bring Your Own Key (BYOK)',
@@ -3864,7 +3850,7 @@
           'dyn.needMaskStroke': 'Please paint the region you want to edit first.',
           'dyn.genFail': 'Image generation failed.',
           'dyn.hintPollinations': 'Free backup: ~1 image every 45s per network.',
-          'dyn.hintCloudflare': 'Free & no watermark! Supports generation (FLUX.1) and editing (FLUX.2 Klein).',
+          'dyn.hintCloudflare': 'Free & no watermark (10 photos/day limit)! Supports generation (FLUX.1) and editing (FLUX.2 Klein).',
           'dyn.hintByok': 'Selected model uses your key from the local encrypted vault.',
           'dyn.imagesUnit': 'images',
           'dyn.vaultKeyring': 'OS Encrypted Vault (Keyring)',
@@ -3961,7 +3947,7 @@
           'tour.s1Title': 'Top Status Bar',
           'tour.s1Body': 'Switch between TR / EN, reopen this guide (? TOUR) or free limit info (? INFO), and check your local encrypted vault status here.',
           'tour.s2Title': 'Bottom Floating Dock',
-          'tour.s2Body': 'Jump between Photo, Video, 3D (roadmap), Game (roadmap), Gallery, and Settings in one click.',
+          'tour.s2Body': 'Jump between Photo, Video, Timeline, Audio, Gallery, and Settings in one click.',
           'tour.s3Title': 'Photo Control Panel',
           'tour.s3Body': 'Write Turkish or English prompts, expand them with ✦ Enhance, pick Instagram/YouTube sizes and 10 ready styles, then generate.',
           'tour.s4Title': 'Canvas Toolbar',
@@ -3992,7 +3978,7 @@
           'pro.batchTitle': '4× Variation Results',
           'pro.applyBtn': 'Apply',
           'pro.usageTitle': 'Usage, Quota & Cost Estimate',
-          'pro.usageDesc': 'Local counter · Cloudflare 10,000 Neurons free pool & approximate BYOK USD estimates.',
+          'pro.usageDesc': 'Local counter · 10 free photos/day limit / personal 10,000 Neurons & approximate BYOK USD estimates.',
           'pro.usageReset': 'Reset Counter',
           'pro.usageToday': 'Today (BYOK)',
           'pro.usageMonth': 'This Month (BYOK)',
@@ -4123,11 +4109,11 @@
           'audioStudio.sentToVideo': 'Audio attached as Video Studio background music.',
           'audioStudio.copied': 'Copied to clipboard.',
           'cfWiz.bannerTag': 'SHARED POOL',
-          'cfWiz.bannerText': 'You are on the shared Cloudflare pool (with 30 users, 10,000 Neurons/day runs out fast). Link your own free account in 2 min.',
+          'cfWiz.bannerText': 'You are on the shared free tier (10 free photos/day limit). Link your own free Cloudflare account in 2 min for ~57 images/day.',
           'cfWiz.bannerBtn': '✦ Setup Personal Quota (2 min)',
           'cfWiz.welcomeBtn': '✦ Link Your Own Free Cloudflare Account (Step-by-Step)',
           'cfWiz.settingsTitle': 'Personal Free Cloudflare Quota',
-          'cfWiz.settingsDescShared': 'You are currently using the shared free pool across all users (runs out quickly with 30+ people). Connect your own free account in 2 minutes.',
+          'cfWiz.settingsDescShared': 'You are currently on the shared free tier (10 free photos/day limit). Connect your own free account in 2 minutes for ~57 images/day.',
           'cfWiz.settingsDescPersonal': 'Your personal free Cloudflare account is linked. Your 10,000 Neurons/day quota is fully isolated.',
           'cfWiz.settingsBtnSetup': '✦ Step-by-Step Setup Wizard (2 min)',
           'cfWiz.settingsBtnManage': 'Setup Summary / Change',
@@ -4192,6 +4178,14 @@
           'tl.stageTitle': 'TIMELINE STAGE',
           'tl.clearAll': 'Clear',
           'tl.toVideoStudio': '→ Video Studio',
+          'tl.inspectorBtn': 'Inspector',
+          'tl.duckMusic': 'Duck Music Under Voice',
+          'yt.fastReassemble': '⚡ Fast Merge',
+          'yt.sendTimeline': '▦ Send to Timeline',
+          'yt.previewScene': 'Preview Scene',
+          'yt.regenSceneBtn': '↻ Regen',
+          'yt.regenSceneTip': 'Regenerate only this scene and quickly reassemble',
+          'yt.reassembleOk': 'Video quickly reassembled from cached scenes.',
           'tl.dropTitle': 'DROP VIDEOS ONTO TIMELINE',
           'tl.dropDesc': 'MP4, WEBM or MOV files are appended directly to Track V1',
           'tl.previewEmptyTitle': 'TIMELINE PREVIEW READY',
@@ -4753,6 +4747,15 @@
         if (window.StudioCFWizard && typeof window.StudioCFWizard.onLanguageChange === 'function') {
           window.StudioCFWizard.onLanguageChange();
         }
+        if (window.StudioYtScenes && typeof window.StudioYtScenes.onLanguageChange === 'function') {
+          window.StudioYtScenes.onLanguageChange();
+        }
+        if (window.StudioTimelineInspector && typeof window.StudioTimelineInspector.onLanguageChange === 'function') {
+          window.StudioTimelineInspector.onLanguageChange();
+        }
+        if (window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.onLanguageChange === 'function') {
+          window.StudioTimelineCapCut.onLanguageChange();
+        }
         if (!silent) showToast(t('toast.lang'), 'info');
       }
 
@@ -4785,8 +4788,6 @@
               video: 'MOD-02',
               timeline: 'MOD-02T',
               audio: 'MOD-02B',
-              '3d': 'MOD-03',
-              game: 'MOD-04',
               gallery: 'ARCHIVE',
               settings: 'VAULT',
             }[state.activeTab] || 'STUDIO';
@@ -5660,6 +5661,18 @@
           };
         }
 
+        if (codeUpper === 'CF_DAILY_LIMIT') {
+          return {
+            badge: '10/10 LİMİT',
+            badgeEn: '10/10 LIMIT',
+            title: isEn ? 'Daily Free Photo Limit Reached (10/10)' : 'Günlük Ücretsiz Fotoğraf Limiti Doldu (10/10)',
+            why: isEn
+              ? 'You have used all 10 free daily photos on the shared tier. Quota resets at 00:00 UTC. Link your own free Cloudflare account (~57/day) or add a Gemini / OpenAI API key in Settings.'
+              : 'Ortak ücretsiz katmandaki günlük 10 fotoğraf hakkınızı tamamladınız. Kota her gece 00:00 UTC\'de sıfırlanır. Kendi ücretsiz Cloudflare hesabınızı bağlayabilir (~57/gün) veya Ayarlar\'dan Gemini / OpenAI anahtarı ekleyebilirsiniz.',
+            raw,
+          };
+        }
+
         if (codeUpper === 'CF_NEURONS_LIMIT' || codeUpper === 'HTTP_429' || lower.includes('429') || lower.includes('quota') || lower.includes('limitine')) {
           const isGemini = lower.includes('gemini') || lower.includes('faturalandırma') || lower.includes('billing');
           const isVideoCtx = context === 'video' || lower.includes('video') || lower.includes('omni');
@@ -5893,7 +5906,7 @@
 
         if (
           context === 'video' &&
-          ['HF_ZEROGPU_LIMIT', 'KEYFRAME_LIMIT', 'HF_SPACE_ERROR', 'CF_NEURONS_LIMIT', 'HTTP_429', 'HTTP_503', 'BALANCE_EXHAUSTED', 'KLING_BALANCE'].includes(codeUpper)
+          ['HF_ZEROGPU_LIMIT', 'KEYFRAME_LIMIT', 'HF_SPACE_ERROR', 'CF_DAILY_LIMIT', 'CF_NEURONS_LIMIT', 'HTTP_429', 'HTTP_503', 'BALANCE_EXHAUSTED', 'KLING_BALANCE'].includes(codeUpper)
         ) {
           const actions = document.createElement('div');
           actions.className = 'mt-2.5 flex flex-wrap gap-1.5';
@@ -5935,6 +5948,7 @@
         if (
           context === 'photo' &&
           (
+            codeUpper === 'CF_DAILY_LIMIT' ||
             codeUpper === 'CF_NEURONS_LIMIT' ||
             codeUpper === 'HTTP_429' ||
             /cloudflare|neurons|havuz|shared pool/i.test(String(message || ''))
@@ -6262,6 +6276,9 @@
 
           card.appendChild(visIn);
           card.appendChild(narIn);
+          if (window.StudioYtScenes && typeof window.StudioYtScenes.decorateSceneCard === 'function') {
+            window.StudioYtScenes.decorateSceneCard(card, sc, idx);
+          }
           list.appendChild(card);
         });
       }
@@ -6283,6 +6300,9 @@
           const res = await state.api.plan_youtube_storyboard(topic, state.ytTargetDuration, state.lang, state.videoStyle);
           if (res && res.ok && Array.isArray(res.scenes)) {
             state.ytScenes = res.scenes;
+            if (window.StudioYtScenes && typeof window.StudioYtScenes.clearSession === 'function') {
+              window.StudioYtScenes.clearSession();
+            }
             // Default Turkish/English voice if none picked yet
             if ($('vid-voice-select').value === 'none') {
               $('vid-voice-select').value = state.lang === 'en' ? 'en-US-AndrewNeural' : 'tr-TR-AhmetNeural';
@@ -6834,6 +6854,9 @@
             $('vid-telemetry-state').textContent = t('dyn.error');
             setVideoCanvasMode(state.currentVideo ? 'result' : 'empty');
           } else {
+            if (isYt && res.session_id && window.StudioYtScenes && typeof window.StudioYtScenes.setSession === 'function') {
+              window.StudioYtScenes.setSession(res.session_id, res.scene_clips || []);
+            }
             showVideoOnCanvas(res);
             if (res.translated) {
               $('vid-telemetry-translated').textContent = res.used_prompt;
@@ -7957,7 +7980,7 @@
           const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
           if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
           if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
-            const tabOrder = ['photo', 'video', 'timeline', 'audio', '3d', 'game', 'gallery', 'settings'];
+            const tabOrder = ['photo', 'video', 'timeline', 'audio', 'gallery', 'settings'];
             const idx = Number(ev.key) - 1;
             if (idx >= 0 && idx < tabOrder.length) {
               ev.preventDefault();
@@ -8150,7 +8173,7 @@
 
         // Startup notice modal (DİKKAT)
         const welcomeModal = $('welcome-modal');
-        const WELCOME_KEY = 'studio01_welcome_dismissed';
+        const WELCOME_KEY = 'studio01_welcome_dismissed_v2';
 
         function closeWelcomeModal() {
           try {
@@ -8197,7 +8220,7 @@
         let dismissed = false;
         let tourDone = false;
         try {
-          dismissed = localStorage.getItem('studio01_welcome_dismissed') === '1';
+          dismissed = localStorage.getItem('studio01_welcome_dismissed_v2') === '1';
           tourDone = localStorage.getItem(TOUR_KEY) === '1';
         } catch {}
         const welcomeModal = $('welcome-modal');
@@ -8301,5 +8324,8 @@
   <script src="pro_studio.js"></script>
   <script src="audio_studio.js"></script>
   <script src="cf_wizard.js"></script>
+  <script src="youtube_scenes.js"></script>
+  <script src="timeline_inspector.js"></script>
+  <script src="timeline_capcut.js"></script>
 </body>
 </html>

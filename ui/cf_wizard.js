@@ -149,15 +149,13 @@
     if (valEl) valEl.textContent = isEn() ? `${users} users` : `${users} kişi`;
     if (sharedEl) {
       sharedEl.textContent = isEn()
-        ? `~${perUserTxt} images / user / day`
-        : `~${perUserTxt} görsel / kişi / gün`;
+        ? 'max 10 photos / day (shared free limit)'
+        : 'maks 10 görsel / gün (ortak ücretsiz limit)';
     }
     if (sharedBar) {
-      const pct = Math.max(3, Math.min(100, Math.round((perUserExact / 57) * 100)));
+      const pct = Math.max(4, Math.min(100, Math.round((Math.min(10, perUserExact) / 57) * 100)));
       sharedBar.style.width = `${pct}%`;
-      sharedBar.className = users >= 15
-        ? 'h-full bg-[#EF4444] transition-[width] duration-200'
-        : (users >= 5 ? 'h-full bg-accent transition-[width] duration-200' : 'h-full bg-[#22C55E] transition-[width] duration-200');
+      sharedBar.className = 'h-full bg-accent transition-[width] duration-200';
     }
     if (personalEl) {
       personalEl.textContent = isEn()
@@ -240,7 +238,7 @@
     if (settingsDesc) {
       settingsDesc.textContent = personal
         ? tr('cfWiz.settingsDescPersonal', 'Kendi ücretsiz Cloudflare hesabınız bağlı. Günlük 10.000 Neurons kotanız tamamen size özeldir.')
-        : tr('cfWiz.settingsDescShared', 'Şu an tüm kullanıcılarla paylaşılan ortak ücretsiz havuzu kullanıyorsunuz (30 kişi kullanırsa hızla biter). 2 dakikada ücretsiz kendi hesabınızı bağlayabilirsiniz.');
+        : tr('cfWiz.settingsDescShared', 'Şu an ortak ücretsiz havuzu kullanıyorsunuz (günlük 10 fotoğraf limiti). 2 dakikada ücretsiz kendi hesabınızı bağlayarak ~57 görsel/gün kişisel kotaya geçebilirsiniz.');
     }
 
     const settingsBtn = $('btn-settings-cf-wizard');

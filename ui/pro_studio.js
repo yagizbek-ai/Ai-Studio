@@ -145,40 +145,57 @@
 
     const ctx = S();
     const isPersonal = Boolean(ctx && ctx.state && ctx.state.cfPersonal);
+    const usedImgs = Number(data.cf_images_today || 0);
+    const limitImgs = Number(data.cf_images_limit || 10);
+    const remImgs = Number(data.cf_images_remaining !== undefined ? data.cf_images_remaining : Math.max(0, limitImgs - usedImgs));
+    const imgPct = Number(data.cf_images_pct !== undefined ? data.cf_images_pct : Math.min(100, Math.round((usedImgs / Math.max(1, limitImgs)) * 100)));
     const pillLbl = $('header-cf-label');
     if (pillLbl) {
-      const usedK = data.cf_neurons_today >= 1000
-        ? `${(data.cf_neurons_today / 1000).toFixed(1)}K`
-        : `${data.cf_neurons_today}`;
-      const modeTag = isPersonal
-        ? (isEn() ? 'OWN' : 'KİŞİSEL')
-        : (isEn() ? 'SHARED' : 'ORTAK');
-      pillLbl.textContent = `CF ${modeTag} ${usedK}/10K`;
+      if (isPersonal) {
+        const usedK = data.cf_neurons_today >= 1000
+          ? `${(data.cf_neurons_today / 1000).toFixed(1)}K`
+          : `${data.cf_neurons_today}`;
+        pillLbl.textContent = `CF ${isEn() ? 'OWN' : 'KİŞİSEL'} ${usedK}/10K`;
+      } else {
+        pillLbl.textContent = `${isEn() ? 'FREE' : 'ÜCRETSİZ'} ${usedImgs}/${limitImgs}`;
+      }
     }
     const pillBtn = $('header-cf-pill');
     if (pillBtn) {
       pillBtn.title = isPersonal
         ? (isEn() ? 'Personal Cloudflare free quota (10,000 Neurons/day) · Click for usage details' : 'Kişisel Cloudflare ücretsiz kotanız (10.000 Neurons/gün) · Detay için tıklayın')
-        : (isEn() ? 'Shared free pool — click to connect your own free Cloudflare account in 2 min' : 'Ortak ücretsiz havuz — 2 dakikada kendi ücretsiz Cloudflare hesabınızı bağlamak için tıklayın');
+        : (isEn() ? `Shared free tier (${limitImgs} photos/day) — click to connect your own free Cloudflare account` : `Ortak ücretsiz katman (günlük ${limitImgs} fotoğraf) — kendi ücretsiz Cloudflare hesabınızı bağlamak için tıklayın`);
     }
     const pillDot = $('header-cf-dot');
     if (pillDot) {
-      pillDot.className = data.cf_neurons_pct >= 90
-        ? 'w-1.5 h-1.5 bg-[#EF4444]'
-        : (data.cf_neurons_pct >= 65 || !isPersonal ? 'w-1.5 h-1.5 bg-accent' : 'w-1.5 h-1.5 bg-[#22C55E]');
+      if (isPersonal) {
+        pillDot.className = data.cf_neurons_pct >= 90
+          ? 'w-1.5 h-1.5 bg-[#EF4444]'
+          : (data.cf_neurons_pct >= 65 ? 'w-1.5 h-1.5 bg-accent' : 'w-1.5 h-1.5 bg-[#22C55E]');
+      } else {
+        pillDot.className = usedImgs >= limitImgs
+          ? 'w-1.5 h-1.5 bg-[#EF4444]'
+          : (usedImgs >= Math.max(1, limitImgs - 3) ? 'w-1.5 h-1.5 bg-accent' : 'w-1.5 h-1.5 bg-[#22C55E]');
+      }
     }
 
     const cfNums = $('usage-cf-nums');
     if (cfNums) {
-      cfNums.textContent = `${data.cf_neurons_today.toLocaleString()} / ${data.cf_neurons_limit.toLocaleString()} Neurons (${data.cf_neurons_pct}%)`;
+      cfNums.textContent = isPersonal
+        ? `${data.cf_neurons_today.toLocaleString()} / ${data.cf_neurons_limit.toLocaleString()} Neurons (${data.cf_neurons_pct}%)`
+        : `${usedImgs} / ${limitImgs} ${isEn() ? 'Photos' : 'Fotoğraf'} (${imgPct}%)`;
     }
     const cfBar = $('usage-cf-bar');
-    if (cfBar) cfBar.style.width = `${Math.min(100, Math.max(0, data.cf_neurons_pct))}%`;
+    if (cfBar) cfBar.style.width = `${Math.min(100, Math.max(0, isPersonal ? data.cf_neurons_pct : imgPct))}%`;
     const cfRem = $('usage-cf-rem');
     if (cfRem) {
-      cfRem.textContent = isEn()
-        ? `~${data.cf_images_remaining_est} FLUX.1 images left · resets 00:00 UTC (${data.utc_day})`
-        : `~${data.cf_images_remaining_est} FLUX.1 görsel kaldı · 00:00 UTC sıfırlanır (${data.utc_day})`;
+      cfRem.textContent = isPersonal
+        ? (isEn()
+            ? `~${data.cf_images_remaining_est} FLUX.1 images left · resets 00:00 UTC (${data.utc_day})`
+            : `~${data.cf_images_remaining_est} FLUX.1 görsel kaldı · 00:00 UTC sıfırlanır (${data.utc_day})`)
+        : (isEn()
+            ? `${remImgs} free photos left today · resets 00:00 UTC (${data.utc_day})`
+            : `${remImgs} ücretsiz fotoğraf hakkı kaldı · 00:00 UTC sıfırlanır (${data.utc_day})`);
     }
     const todayUsd = $('usage-today-usd');
     if (todayUsd) todayUsd.textContent = `$${Number(data.today_usd || 0).toFixed(2)}`;
@@ -1140,6 +1157,9 @@
       card.appendChild(fadeRow);
       lane.appendChild(card);
     });
+    if (typeof window.StudioTimelineCapCut === 'object' && window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.onAudioRender === 'function') {
+      window.StudioTimelineCapCut.onAudioRender();
+    }
   }
 
   function renderTimelineBoard() {
@@ -1376,6 +1396,9 @@
         capWrap.appendChild(box);
       });
     }
+    if (typeof window.StudioTimelineCapCut === 'object' && window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.onBoardRender === 'function') {
+      window.StudioTimelineCapCut.onBoardRender();
+    }
   }
 
   async function handleRenderTimeline() {
@@ -1412,6 +1435,7 @@
       music_volume: (parseFloat(($('tl-music-vol') || {}).value) || 35) / 100,
       music_speed: (parseFloat(($('tl-music-speed') || {}).value) || 100) / 100,
       master_loudnorm: Boolean(($('tl-master-loudnorm') || {}).checked),
+      duck_music: Boolean(($('tl-duck-music') || {}).checked),
     };
     const title = (($('tl-proj-name-input') || {}).value || 'timeline').trim();
 
@@ -1474,6 +1498,7 @@
           voice_speed: (parseFloat(($('tl-vo-speed') || {}).value) || 100) / 100,
           music_speed: (parseFloat(($('tl-music-speed') || {}).value) || 100) / 100,
           master_loudnorm: Boolean(($('tl-master-loudnorm') || {}).checked),
+          duck_music: Boolean(($('tl-duck-music') || {}).checked),
           aspect_ratio: proState.tlAspect || '16:9',
           resolution: proState.tlRes || '1080p',
         }
@@ -1481,6 +1506,7 @@
           topic: $('vid-prompt-input').value,
           target_duration: ctx.state.ytTargetDuration,
           scenes: ctx.state.ytScenes,
+          yt_session_id: window.StudioYtScenes ? window.StudioYtScenes.getSessionId() : '',
           aspect_ratio: ctx.state.videoAspect,
           resolution: ctx.state.videoRes,
           style_id: ctx.state.videoStyle,
@@ -1571,6 +1597,7 @@
         if ($('tl-music-speed-val')) $('tl-music-speed-val').textContent = `${Number(pl.music_speed).toFixed(2)}×`;
       }
       if ($('tl-master-loudnorm')) $('tl-master-loudnorm').checked = Boolean(pl.master_loudnorm);
+      if ($('tl-duck-music')) $('tl-duck-music').checked = Boolean(pl.duck_music);
       if ($('tl-music-name')) $('tl-music-name').textContent = proState.tlMusicName;
       if (pl.aspect_ratio) proState.tlAspect = pl.aspect_ratio;
       if (pl.resolution) proState.tlRes = pl.resolution;
@@ -1587,6 +1614,22 @@
       ctx.state.videoMode = 'youtube';
       ctx.switchTab('video');
       ctx.syncVideoModeUI();
+      if (window.StudioYtScenes) {
+        if (pl.yt_session_id && typeof bridge.get_youtube_session === 'function') {
+          try {
+            const sres = await bridge.get_youtube_session(pl.yt_session_id);
+            if (sres && sres.ok) {
+              window.StudioYtScenes.setSession(sres.session_id, sres.scene_clips || []);
+            } else {
+              window.StudioYtScenes.clearSession();
+            }
+          } catch {
+            window.StudioYtScenes.clearSession();
+          }
+        } else {
+          window.StudioYtScenes.clearSession();
+        }
+      }
       ctx.renderYtScenes();
       if ($('proj-list-drawer')) $('proj-list-drawer').classList.add('hidden');
     }
@@ -2074,7 +2117,17 @@
   window.StudioPro = {
     async onBridgeReady() {
       const bridge = api();
-      if (bridge && typeof bridge.get_timeline_transitions === 'function') {
+      if (bridge && typeof bridge.get_timeline_presets === 'function') {
+        try {
+          const presets = await bridge.get_timeline_presets();
+          if (presets && Array.isArray(presets.transitions) && presets.transitions.length) {
+            proState.tlTransitions = presets.transitions;
+          }
+          if (window.StudioTimelineInspector && typeof window.StudioTimelineInspector.setPresets === 'function') {
+            window.StudioTimelineInspector.setPresets(presets);
+          }
+        } catch {}
+      } else if (bridge && typeof bridge.get_timeline_transitions === 'function') {
         try {
           const trs = await bridge.get_timeline_transitions();
           if (Array.isArray(trs) && trs.length) proState.tlTransitions = trs;
@@ -2082,6 +2135,9 @@
       }
       renderTimelineBoard();
       renderTimelineAudioTracks();
+      if (window.StudioTimelineInspector && typeof window.StudioTimelineInspector.render === 'function') {
+        window.StudioTimelineInspector.render();
+      }
       await refreshUsage();
     },
     onLanguageChange() {
@@ -2159,6 +2215,9 @@
       refreshTimelineAudioBin();
       renderTimelineBoard();
       renderTimelineAudioTracks();
+      if (window.StudioTimelineInspector && typeof window.StudioTimelineInspector.render === 'function') {
+        window.StudioTimelineInspector.render();
+      }
     },
     addClipAndOpen(item) {
       if (!item || !item.abs_path) return;
@@ -2229,6 +2288,17 @@
       toast(isEn() ? 'Audio loaded into Lip-Sync.' : 'Ses Dudak Senkron aracına yüklendi.', 'ok');
     },
     refreshUsage,
+    _tl: {
+      state: proState,
+      renderBoard: renderTimelineBoard,
+      renderAudio: renderTimelineAudioTracks,
+      calcTotalSec: calcTimelineTotalSec,
+      previewVideo: previewTimelineVideo,
+      refreshWaveform: refreshTimelineWaveform,
+      addAudioTrack: addAudioTrackToTimeline,
+      addClip: addClipToTimeline,
+      stopAudioPreview: stopTimelineAudioPreview,
+    },
   };
 
   if (document.readyState === 'loading') {

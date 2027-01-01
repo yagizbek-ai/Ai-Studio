@@ -20,6 +20,13 @@ from audio_engine import (
     probe_media_info,
 )
 from generators import OUTPUTS_DIR, _slugify
+from timeline_fx import (
+    build_atempo_chain as _fx_atempo_chain,
+    build_audio_dsp_filters,
+    build_video_fx_filters,
+    get_fx_presets,
+    render_styled_caption_png,
+)
 from usage_tracker import record_usage
 from vault import Vault
 from video_generators import (
@@ -38,10 +45,16 @@ TIMELINE_TRANSITIONS: list[dict[str, str]] = [
     {"id": "cut", "label": "Kesme"},
     {"id": "fade", "label": "Kararma"},
     {"id": "dissolve", "label": "Eritme"},
+    {"id": "fadeblack", "label": "Siyaha Geçiş"},
+    {"id": "fadewhite", "label": "Beyaza Geçiş"},
     {"id": "wipeleft", "label": "Sola Silme"},
     {"id": "wiperight", "label": "Sağa Silme"},
-    {"id": "slideleft", "label": "Kaydırma"},
+    {"id": "wipeup", "label": "Yukarı Silme"},
+    {"id": "wipedown", "label": "Aşağı Silme"},
+    {"id": "slideleft", "label": "Sola Kaydır"},
+    {"id": "slideright", "label": "Sağa Kaydır"},
     {"id": "smoothup", "label": "Yukarı Akış"},
+    {"id": "circleopen", "label": "Daire Açılış"},
     {"id": "zoomin", "label": "Yakınlaşma"},
 ]
 _VALID_TRANSITIONS = {t["id"] for t in TIMELINE_TRANSITIONS}
@@ -68,17 +81,8 @@ def _validate_output_media(path_str: str, allowed_exts: set[str]) -> Path:
 
 
 def _atempo_chain(speed: float) -> str:
-    """Build a valid FFmpeg atempo filter chain for speeds outside [0.5, 2.0] if needed."""
-    spd = max(0.25, min(4.0, float(speed)))
-    parts: list[str] = []
-    while spd > 2.0:
-        parts.append("atempo=2.0")
-        spd /= 2.0
-    while spd < 0.5:
-        parts.append("atempo=0.5")
-        spd /= 0.5
-    parts.append(f"atempo={spd:.3f}")
-    return ",".join(parts)
+    """Build a valid FFmpeg atempo filter chain for speeds in [0.25, 4.0]."""
+    return _fx_atempo_chain(speed)
 
 
 def generate_audio_waveform(path_str: str) -> dict[str, Any]:
@@ -172,8 +176,9 @@ def _normalize_timeline_clip(
     speed: float,
     volume: float,
     fps: int = 24,
+    clip_cfg: dict[str, Any] | None = None,
 ) -> float:
-    """Trim, scale, re-time, and normalize one clip to stereo AAC 44.1kHz H.264."""
+    """Trim, apply FX/transform/color, re-time, and normalize one clip to stereo AAC 44.1kHz H.264."""
     ffmpeg_exe = _get_ffmpeg_exe()
     info = probe_media_info(src)
     src_dur = float(info.get("duration") or 5.0)
@@ -181,21 +186,29 @@ def _normalize_timeline_clip(
     en = float(end_sec) if end_sec and end_sec > st + 0.2 else src_dur
     en = max(st + 0.25, min(src_dur, en))
     clip_span = max(0.25, en - st)
-    spd = max(0.5, min(2.0, float(speed or 1.0)))
+    spd = max(0.25, min(4.0, float(speed or 1.0)))
     out_dur = max(0.25, clip_span / spd)
-    vol = max(0.0, min(1.5, float(volume)))
+    vol = max(0.0, min(2.0, float(volume)))
+    cfg = clip_cfg if isinstance(clip_cfg, dict) else {}
 
+    vfx_parts = build_video_fx_filters(cfg, target_w, target_h, out_dur)
     vf = (
         f"[0:v]trim=start={st:.3f}:end={en:.3f},setpts=(PTS-STARTPTS)/{spd:.4f},"
-        f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase:flags=lanczos,"
-        f"crop={target_w}:{target_h},setsar=1,fps={fps},format=yuv420p[vout]"
+        f"{','.join(vfx_parts)},setsar=1,fps={fps},format=yuv420p[vout]"
     )
     cmd = [ffmpeg_exe, "-y", "-i", str(src)]
-    if info.get("has_audio") and vol > 0.001:
+    if info.get("has_audio") and vol > 0.001 and not bool(cfg.get("muted")):
+        dsp_parts = build_audio_dsp_filters(
+            cfg,
+            out_dur,
+            speed=spd,
+            volume=vol,
+            include_speed=True,
+            include_fades=True,
+        )
         af = (
             f"[0:a]atrim=start={st:.3f}:end={en:.3f},asetpts=PTS-STARTPTS,"
-            f"{_atempo_chain(spd)},aresample=44100,aformat=channel_layouts=stereo,"
-            f"volume={vol:.3f},apad=whole_dur={out_dur:.3f},atrim=0:{out_dur:.3f}[aout]"
+            f"{','.join(dsp_parts)},apad=whole_dur={out_dur:.3f},atrim=0:{out_dur:.3f}[aout]"
         )
     else:
         cmd += ["-f", "lavfi", "-t", f"{out_dur:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
@@ -360,6 +373,7 @@ def render_timeline(
                     end_sec=float(item.get("end_sec") or 0.0),
                     speed=float(item.get("speed") or 1.0),
                     volume=float(item.get("volume") if item.get("volume") is not None else 1.0),
+                    clip_cfg=item,
                 )
                 tr = str(item.get("transition") or "cut")
                 tr_dur = float(item.get("transition_dur") or 0.5)
@@ -388,9 +402,8 @@ def render_timeline(
                 ce = max(cs + 0.3, min(acc_dur, ce))
                 if cs >= acc_dur:
                     continue
-                pos = str(cap.get("position") or "bottom")
                 png_p = tmp_dir / f"cap_{idx:02d}.png"
-                _render_positioned_caption_png(txt, even_w, even_h, pos, png_p)
+                render_styled_caption_png(cap, even_w, even_h, png_p)
                 valid_caps.append((png_p, cs, ce))
 
             video_stage_path = acc_path
@@ -451,6 +464,7 @@ def render_timeline(
             music_vol = max(0.0, min(1.5, float(acfg.get("music_volume") if acfg.get("music_volume") is not None else 0.3)))
             music_speed = max(0.5, min(2.0, float(acfg.get("music_speed") or 1.0)))
             master_loudnorm = bool(acfg.get("master_loudnorm"))
+            duck_music = bool(acfg.get("duck_music"))
 
             vo_path: Path | None = None
             if voice_text and voice_id != "none":
@@ -487,7 +501,7 @@ def render_timeline(
                     en = max(st + 0.15, min(src_dur, en))
                 else:
                     en = en_raw if en_raw > st + 0.15 else (st + 5.0)
-                spd = max(0.5, min(2.0, float(tr.get("speed") or 1.0)))
+                spd = max(0.25, min(4.0, float(tr.get("speed") or 1.0)))
                 off = max(0.0, min(acc_dur, float(tr.get("offset_sec") or 0.0)))
                 fin = max(0.0, min(5.0, float(tr.get("fade_in") or 0.0)))
                 fout = max(0.0, min(5.0, float(tr.get("fade_out") or 0.0)))
@@ -503,6 +517,7 @@ def render_timeline(
                         "fade_in": fin,
                         "fade_out": fout,
                         "loop": loop_on,
+                        "cfg": tr,
                     }
                 )
 
@@ -539,9 +554,10 @@ def render_timeline(
                     fade_out = max(0.2, acc_dur - 1.2)
                     cmd += ["-stream_loop", "-1", "-i", str(bg_path)]
                     bg_spd_flt = f",{_atempo_chain(music_speed)}" if abs(music_speed - 1.0) > 0.01 else ""
+                    eff_bg_vol = music_vol * 0.55 if (duck_music and vo_path is not None) else music_vol
                     af_parts.append(
                         f"[{next_idx}:a]aresample=44100,aformat=channel_layouts=stereo{bg_spd_flt},"
-                        f"volume={music_vol:.3f},atrim=0:{acc_dur:.3f},afade=t=in:st=0:d=0.5,"
+                        f"volume={eff_bg_vol:.3f},atrim=0:{acc_dur:.3f},afade=t=in:st=0:d=0.5,"
                         f"afade=t=out:st={fade_out:.2f}:d=1.2[abg]"
                     )
                     mix_lbls.append("[abg]")
@@ -555,21 +571,40 @@ def render_timeline(
                         f"atrim=start={st:.3f}:end={en:.3f}",
                         "asetpts=PTS-STARTPTS",
                     ]
-                    if abs(spd - 1.0) > 0.01:
-                        chain.append(_atempo_chain(spd))
-                    chain.extend(["aresample=44100", "aformat=channel_layouts=stereo"])
+                    dsp_cfg = dict(tr.get("cfg") or {})
                     if tr["loop"]:
                         rem = max(0.2, acc_dur - off)
+                        if abs(spd - 1.0) > 0.01:
+                            chain.append(_atempo_chain(spd))
+                        chain.extend(["aresample=44100", "aformat=channel_layouts=stereo"])
                         chain.append("aloop=loop=-1:size=2000000000")
                         chain.append(f"atrim=0:{rem:.3f}")
                         eff_dur = rem
-                    if fin > 0.05:
-                        d_in = min(fin, eff_dur * 0.45)
-                        chain.append(f"afade=t=in:st=0:d={d_in:.2f}")
-                    if fout > 0.05:
-                        d_out = min(fout, eff_dur * 0.45)
-                        chain.append(f"afade=t=out:st={max(0.0, eff_dur - d_out):.2f}:d={d_out:.2f}")
-                    chain.append(f"volume={tvol:.3f}")
+                        dsp_cfg["fade_in"] = fin
+                        dsp_cfg["fade_out"] = fout
+                        chain.extend(
+                            build_audio_dsp_filters(
+                                dsp_cfg,
+                                eff_dur,
+                                speed=1.0,
+                                volume=tvol,
+                                include_speed=False,
+                                include_fades=True,
+                            )
+                        )
+                    else:
+                        dsp_cfg["fade_in"] = fin
+                        dsp_cfg["fade_out"] = fout
+                        chain.extend(
+                            build_audio_dsp_filters(
+                                dsp_cfg,
+                                eff_dur,
+                                speed=spd,
+                                volume=tvol,
+                                include_speed=True,
+                                include_fades=True,
+                            )
+                        )
                     if off > 0.01:
                         delay_ms = int(round(off * 1000))
                         chain.append(f"adelay={delay_ms}|{delay_ms}")

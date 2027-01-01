@@ -74,6 +74,7 @@ from projects_store import (
     save_project as _save_project,
     save_prompt_preset as _save_prompt_preset,
 )
+from timeline_fx import get_fx_presets as _get_fx_presets
 from timeline_studio import (
     generate_audio_waveform as _generate_audio_waveform,
     get_timeline_transitions as _get_timeline_transitions,
@@ -96,6 +97,11 @@ from video_generators import (
     generate_video as _generate_video,
     get_video_models as _get_video_models,
     get_video_motions as _get_video_motions,
+)
+from youtube_session import (
+    get_youtube_session as _get_youtube_session,
+    reassemble_youtube_session as _reassemble_youtube_session,
+    rerender_youtube_scene as _rerender_youtube_scene,
 )
 from youtube_studio import (
     get_youtube_progress as _get_youtube_progress,
@@ -558,6 +564,76 @@ class StudioAPI:
     def delete_character(self, char_id: str) -> dict[str, Any]:
         return _delete_character(char_id)
 
+    def _attach_scene_urls(self, scene_clips: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for sc in scene_clips or []:
+            if not isinstance(sc, dict):
+                continue
+            item = dict(sc)
+            cp = str(item.get("clip_path") or "")
+            if cp and Path(cp).is_file():
+                try:
+                    item["video_url"] = self._media_server.url_for(Path(cp))
+                except ValueError:
+                    item["video_url"] = ""
+            else:
+                item["video_url"] = ""
+            out.append(item)
+        return out
+
+    def get_youtube_session(self, session_id: str) -> dict[str, Any]:
+        res = _get_youtube_session(session_id)
+        if res.get("ok"):
+            res["scene_clips"] = self._attach_scene_urls(res.get("scene_clips") or [])
+        return res
+
+    def rerender_youtube_scene(
+        self,
+        session_id: str,
+        scene_index: int,
+        scene_override: dict[str, Any] | None = None,
+        model_id: str = "",
+        new_seed: bool = True,
+        auto_reassemble: bool = True,
+    ) -> dict[str, Any]:
+        res = _rerender_youtube_scene(
+            session_id=session_id,
+            scene_index=scene_index,
+            scene_override=scene_override,
+            model_id=model_id,
+            new_seed=bool(new_seed),
+            auto_reassemble=bool(auto_reassemble),
+            vault=self._vault,
+        )
+        if res.get("scene_clip"):
+            res["scene_clip"] = self._attach_scene_urls([res["scene_clip"]])[0]
+        if res.get("scene_clips"):
+            res["scene_clips"] = self._attach_scene_urls(res["scene_clips"])
+        if isinstance(res.get("video"), dict) and res["video"].get("abs_path"):
+            res["video"]["video_url"] = self._media_server.url_for(Path(res["video"]["abs_path"]))
+            if res["video"].get("scene_clips"):
+                res["video"]["scene_clips"] = self._attach_scene_urls(res["video"]["scene_clips"])
+        return res
+
+    def reassemble_youtube_session(
+        self,
+        session_id: str,
+        ambient_id: str = "",
+        music_path: str = "",
+    ) -> dict[str, Any]:
+        res = _reassemble_youtube_session(
+            session_id=session_id,
+            ambient_id=ambient_id,
+            music_path=music_path,
+            vault=self._vault,
+        )
+        if res.get("ok"):
+            if res.get("abs_path"):
+                res["video_url"] = self._media_server.url_for(Path(res["abs_path"]))
+            if res.get("scene_clips"):
+                res["scene_clips"] = self._attach_scene_urls(res["scene_clips"])
+        return res
+
     def render_youtube_video(
         self,
         scenes: list[dict[str, Any]],
@@ -592,8 +668,11 @@ class StudioAPI:
             master_seed=master_seed or None,
             vault=self._vault,
         )
-        if res.get("ok") and res.get("abs_path"):
-            res["video_url"] = self._media_server.url_for(Path(res["abs_path"]))
+        if res.get("ok"):
+            if res.get("abs_path"):
+                res["video_url"] = self._media_server.url_for(Path(res["abs_path"]))
+            if res.get("scene_clips"):
+                res["scene_clips"] = self._attach_scene_urls(res["scene_clips"])
         return res
 
     def get_styles(self) -> list[dict[str, str]]:
@@ -952,6 +1031,9 @@ class StudioAPI:
 
     def get_timeline_transitions(self) -> list[dict[str, str]]:
         return _get_timeline_transitions()
+
+    def get_timeline_presets(self) -> dict[str, Any]:
+        return {"transitions": _get_timeline_transitions(), **_get_fx_presets()}
 
     def generate_audio_waveform(self, path_str: str) -> dict[str, Any]:
         return _generate_audio_waveform(path_str)

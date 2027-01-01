@@ -1256,6 +1256,14 @@ def _extract_error(resp: requests.Response) -> str:
     return text[:220] if text else "Bilinmeyen API hatası"
 
 
+def is_personal_cloudflare(vault: Vault) -> bool:
+    """Return True when the user configured a personal Cloudflare account or custom proxy."""
+    raw = (vault.get_raw_key("cloudflare") or "").strip()
+    if not raw:
+        return False
+    return raw.rstrip("/").lower() != DEFAULT_CF_PROXY_URL.rstrip("/").lower()
+
+
 def generate_image(
     prompt: str,
     aspect_ratio: str,
@@ -1295,6 +1303,20 @@ def generate_image(
                 "ok": False,
                 "error": "Cloudflare Workers AI için Ayarlar sekmesinden Proxy URL ('https://...workers.dev') veya 'ACCOUNT_ID:API_TOKEN' girin. Hazır worker dosyaları cloudflare-worker/ klasöründedir.",
             }
+        if not is_personal_cloudflare(vault):
+            from usage_tracker import check_cf_free_photo_limit
+
+            allowed, used_cnt, limit_cnt = check_cf_free_photo_limit(is_personal=False)
+            if not allowed:
+                return {
+                    "ok": False,
+                    "error": (
+                        f"Günlük ücretsiz fotoğraf limitine ({used_cnt}/{limit_cnt}) ulaşıldı. "
+                        "Kota her gece 00:00 UTC'de sıfırlanır; daha fazla üretim için Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz."
+                    ),
+                    "error_code": "CF_DAILY_LIMIT",
+                    "retry_after": 3600,
+                }
     elif model["requires_key"]:
         api_key = vault.get_raw_key(provider)
         if not api_key:

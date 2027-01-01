@@ -12,9 +12,9 @@ enabled = true
 enabled = true
 
 [vars]
-# 0 = yapay görsel sınırı yok; Cloudflare Workers Free'nin günlük 10.000 Neurons üst sınırının tamamını kullanır.
-# NOT: Workers Paid ($5/ay) plana geçerseniz sürpriz faturayı önlemek için buraya sayısal bir limit (örn. "100") yazın.
-DAILY_LIMIT = "0"
+# Ortak ücretsiz proxy için IP başına günlük maksimum fotoğraf limiti (00:00 UTC sıfırlanır).
+# "0" yapılırsa yapay görsel sınırı kalkar (yalnızca kişisel Cloudflare hesabınızda önerilir).
+DAILY_LIMIT = "10"
 ENHANCE_LIMIT = "0"
 DAILY_NEURONS_LIMIT = "10000"
 
