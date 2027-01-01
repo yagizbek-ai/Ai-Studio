@@ -1,0 +1,14 @@
+name = "studio01-free-proxy"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[ai]
+binding = "AI"
+
+[vars]
+DAILY_LIMIT = "10"
+
+# İsteğe bağlı: Global kesin günlük kota için bir KV namespace oluşturup yorum satırlarını açın:
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT"
+# id = "YOUR_KV_NAMESPACE_ID"
