@@ -1,0 +1,11 @@
+outputs/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.env
+.env*
+*secret*.json
+*.key
+.DS_Store
+Thumbs.db
