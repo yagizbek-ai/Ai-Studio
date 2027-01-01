@@ -5,26 +5,30 @@ Python + `pywebview` ile geliştirilmiştir.
 
 ## Özellikler
 
-- **Fotoğraf Stüdyosu (Aktif)**:
-  - **İki Anahtarsız Ücretsiz Seçenek:**
-    - **Cloudflare Workers AI** (`FLUX.1 Schnell` sıfırdan üretim + `FLUX.2 Klein 4B` fotoğraf düzenleme, **filigransız**, IP başına günde **10 görsel** limiti).
-    - **Pollinations.ai** (`Flux`, yedek ücretsiz, ağ başına 45 saniyede 1 görsel limiti).
-  - **BYOK (Sınırsız & Gelişmiş):** **Google Gemini** (`3.1 Flash Image / Nano Banana 2`), **OpenAI** (`DALL-E 3` / `gpt-image-1`), **Fal.ai** (`FLUX.1 Schnell` / `FLUX Dev img2img`), **HuggingFace** (`FLUX.1 Schnell`) ve kendi **Cloudflare** hesabınız.
-  - **Hazır Stil Kütüphanesi:** Ham, Sinematik, Ürün Stüdyo, 3D Render, Mimari, Analog Film, İllüstrasyon, Siyah-Beyaz.
-  - **AI Prompt Güçlendirici (`✦ Güçlendir`):** Ücretsiz `Llama 3.3 70B` ile kısa promptları tek tıkla zenginleştirir (görsel kotasından düşmez).
-  - **Otomatik TR → EN Çeviri:** Türkçe promptları otomatik algılayıp İngilizceye çevirerek gönderir (kapatılabilir).
-  - **Çözünürlük Seçici:** `512 / 768 / 1024 / 1080p` (`1920×1080`, `1080×1920`, `1920×1920` Lanczos ölçekleme).
-  - **Görsel & Bölgesel Düzenleme (`Bölge Seç`):** Mevcut bir görseli seçip fırçayla istediğiniz alanı boyayarak yalnızca o bölgeyi değiştirebilirsiniz.
-  - **Güvenli Silme & Açılış Bilgisi:** 2 tıklamalı onaylı silme ve ücretsiz limitleri açıklayan açılış `DİKKAT` bilgi kartı (`? BİLGİ` ile tekrar açılabilir).
-- **Galeri (Aktif):** `./outputs/` altındaki tüm görselleri ızgara görünümünde listeler; büyük önizleme (lightbox), düzenleme, silme ve **Klasörde Aç** sunar.
-- **Ayarlar & Yerel Kasa (Aktif):** API anahtarlarını ekleme, maskelenmiş gösterim (`sk-••••1234`), silme ve bağlantı testi.
-- **Video / 3D / Oyun:** Yol haritası taslak ekranları.
+- **Fotoğraf Stüdyosu (`MOD-01` · Aktif)**:
+  - **Anahtarsız Ücretsiz:** **Cloudflare Workers AI** (`FLUX.1 Schnell` + `FLUX.2 Klein 4B` düzenleme, filigransız, günde **30 görsel**) ve yedek **Pollinations.ai** (`Flux`, 45 sn/görsel).
+  - **BYOK (Sınırsız):** **Google Gemini** (`3.1 Flash Image / Nano Banana 2`), **OpenAI** (`DALL-E 3` / `gpt-image-1`), **Fal.ai** (`FLUX.1 Schnell` / `FLUX Dev img2img`), **HuggingFace** (`FLUX.1 Schnell`) ve kendi **Cloudflare** hesabınız.
+  - **Yaratıcı Araçlar:** 10 hazır stil, **8 sosyal medya platform formatı** (Instagram, YouTube, Telefon, X/LinkedIn), `512 / 768 / 1024 / 1080p`, yerel fotoğraf yükleme, **Bölgesel Fırça Düzenleme** (`Bölge Seç`), pozlama/renk ayarları, **`↶ Geri Al` (`Ctrl+Z`) & sürüm film şeridi**, **`✦ Güçlendir`** AI prompt güçlendirici ve otomatik **TR → EN** çeviri.
+- **Video Stüdyosu (`MOD-02` · Aktif)**:
+  - **5 Üretim Modu:** Metinden Video (`t2v`), Fotoğraftan Video (`i2v`), Videoyu Düzenle (`v2v`), Videoyu Uzat (`extend`) ve **YouTube / Uzun Video (`30sn–5 dk`)** (storyboard planlayıcı, Türkçe/İngilizce gömülü altyazı, Sahne Zinciri ve canlı ilerleme).
+  - **16 Video Motoru:**
+    - *3 Ücretsiz & Anahtarsız AI:* **LTX-Video Distilled**, **LTX-2.3 Audio** (sesli), **Wan 2.2 14B AOTI**.
+    - *Çevrimdışı & Sınırsız:* **Sinematik Hareket Motoru** (`imageio-ffmpeg` + Pillow, 6 kamera hareketi, 30sn'ye kadar).
+    - *12 BYOK Bulut Motoru:* **Kling AI (Doğrudan API v2.5 Turbo)**, **Replicate** (`Wan 2.2 Fast Ekonomik`, `Kling 2.1`), **Fal.ai** (`LTX-Video 13B Fast Ekonomik`, `Veo 3.1`, `Kling 2.5 Turbo Pro`, `Wan 2.2 A14B`, `Hailuo 02`, `Luma Ray 2`), **Google Gemini** (`Omni 1.2 Flash`), **OpenAI** (`Sora 2`) ve **Runway** (`Gen-4 / Gen-4.5`).
+  - **Karakter Kilidi & Görsel Tutarlılık:** Fotoğraf, galeri veya aktif videodan kalıcı karakter kaydedip (`./outputs/.characters/`) aynı videonun sahnelerinde ve sonraki videolarda aynı yüzü, kıyafeti ve sabit `seed`'i koruma.
+  - **Ses, Seslendirme & Müzik:** Ücretsiz Türkçe/İngilizce nöral seslendirme (`edge-tts`), 4 prosedürel FFmpeg ortam sesi, özel **MP3** yükleme ve destekleyen modellerde doğrudan AI ses üretimi.
+- **Galeri, Ayarlar, TR / EN & İnteraktif Rehber (Aktif)**:
+  - `./outputs/` altındaki tüm fotoğraf ve videolar için filtreli ızgara, token korumalı HTTP `Range` oynatma ve ortak lightbox.
+  - **8 BYOK sağlayıcı** için maskelenmiş (`sk-••••1234`) yerel kasa ve bağlantı testi.
+  - Tam **TR / EN** dil desteği, anlaşılır hata kartları ve ilk açılışta (veya üst bardaki **`? REHBER`** ile) başlayan **9 adımlı interaktif rehber**.
+- **3D & Oyun:** Yol haritası taslak ekranları.
 
 ## Güvenlik (BYOK)
 
 - API anahtarları öncelikle işletim sisteminin şifreli kasasında (`keyring`) saklanır.
 - Keyring kullanılamayan ortamlarda yerel `.vault_secret.json` yedeğine düşer (`.gitignore` tarafından hariç tutulur).
 - Ham API anahtarları **asla** arayüze gönderilmez; UI yalnızca maskelenmiş gösterim alır.
+- Kling AI doğrudan API bağlantısında `ACCESS_KEY:SECRET_KEY` (HS256 JWT) ve tekil API anahtarı desteklenir.
 
 ## Kurulum
 
@@ -38,11 +42,18 @@ python -m venv venv
 
 ```text
 ├── main.py                # PyWebView penceresi ve JS köprüsü (StudioAPI)
-├── vault.py               # Keyring + JSON fallback güvenli API anahtar kasası
-├── generators.py          # Üretim, düzenleme, maskeleme, 1080p ve çeviri servisleri
+├── vault.py               # Keyring + JSON fallback güvenli API anahtar kasası (8 sağlayıcı)
+├── generators.py          # MOD-01 fotoğraf motorları, stil/platform presetleri ve bağlantı testleri
+├── video_generators.py    # MOD-02 16 video motoru, v2v/extend, Kling doğrudan & FFmpeg araçları
+├── youtube_studio.py      # 30sn–5 dk YouTube storyboard, altyazı, Sahne Zinciri & birleştirme
+├── audio_engine.py        # Ücretsiz edge-tts seslendirme, ortam sesleri & AAC miks
+├── characters.py          # Kalıcı Karakter Kilidi ve görsel tutarlılık yardımcıları
+├── media_server.py        # 127.0.0.1 token korumalı HTTP Range (206) MP4 yayın sunucusu
 ├── ui/
-│   └── index.html         # Industrial Minimalist arayüz (Tailwind CDN + Vanilla JS)
-├── cloudflare-worker/     # Kendi ücretsiz Cloudflare Workers AI proxy'si (worker.js)
+│   └── index.html         # Industrial Minimalist arayüz (TR/EN, Karakter Kilidi, 9 adımlı rehber)
+├── cloudflare-worker/     # Ücretsiz Cloudflare Workers AI proxy'si (worker.js)
+├── docs/
+│   └── STUDIO-01_HANDOFF.md
 ├── requirements.txt
 └── .gitignore
 ```

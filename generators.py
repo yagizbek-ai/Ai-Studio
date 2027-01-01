@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import io
+import json
 import os
 import random
 import re
@@ -26,6 +29,38 @@ DEFAULT_CF_PROXY_URL = os.environ.get(
     "STUDIO_CF_PROXY_URL",
     "https://studio01-free-proxy.yagizbek-ai.workers.dev",
 ).strip()
+KLING_API_BASE = os.environ.get(
+    "STUDIO_KLING_BASE_URL",
+    "https://api-singapore.klingai.com",
+).rstrip("/")
+
+
+def _b64url(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def build_kling_auth_token(api_key: str) -> str:
+    """Return Bearer token for Kling AI API.
+
+    Supports both 'ACCESS_KEY:SECRET_KEY' (pure-stdlib HS256 JWT)
+    and single unified API key strings.
+    """
+    cleaned = (api_key or "").strip()
+    if ":" not in cleaned:
+        return cleaned
+    ak, sk = cleaned.split(":", 1)
+    ak = ak.strip()
+    sk = sk.strip()
+    if not ak or not sk:
+        return cleaned
+    now = int(time.time())
+    header = _b64url(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    payload = _b64url(
+        json.dumps({"iss": ak, "exp": now + 1800, "nbf": now - 5}, separators=(",", ":")).encode("utf-8")
+    )
+    signing_input = f"{header}.{payload}".encode("ascii")
+    sig = _b64url(hmac.new(sk.encode("utf-8"), signing_input, hashlib.sha256).digest())
+    return f"{header}.{payload}.{sig}"
 
 RESOLUTION_PRESETS: dict[str, dict[str, tuple[int, int]]] = {
     "low": {
@@ -130,9 +165,119 @@ STYLE_PRESETS: list[dict[str, str]] = [
         "label": "Siyah-Beyaz",
         "suffix": "high-contrast monochrome Leica M11 photography, dramatic chiaroscuro lighting, deep blacks",
     },
+    {
+        "id": "ig_editorial",
+        "label": "IG Estetik",
+        "suffix": "editorial Instagram aesthetic photography, warm sunlit shadows, clean minimalist framing, authentic film tones",
+    },
+    {
+        "id": "yt_click",
+        "label": "YouTube Kapak",
+        "suffix": "high-contrast YouTube thumbnail style, dramatic studio key light and rim glow, ultra-sharp focal subject, punchy vivid colors",
+    },
 ]
 
 STYLE_MAP: dict[str, dict[str, str]] = {s["id"]: s for s in STYLE_PRESETS}
+
+PLATFORM_PRESETS: list[dict[str, Any]] = [
+    {
+        "id": "custom",
+        "label": "Özel",
+        "width": None,
+        "height": None,
+        "aspect_ratio": None,
+        "req_size": None,
+        "prompt_hint": "",
+        "default_style": "",
+    },
+    {
+        "id": "ig_post",
+        "label": "IG Post (4:5)",
+        "width": 1080,
+        "height": 1350,
+        "aspect_ratio": "1:1",
+        "req_size": (768, 960),
+        "prompt_hint": "balanced 4:5 vertical social media framing, centered clean focal subject",
+        "default_style": "ig_editorial",
+    },
+    {
+        "id": "ig_story",
+        "label": "IG Story / Reels",
+        "width": 1080,
+        "height": 1920,
+        "aspect_ratio": "9:16",
+        "req_size": (720, 1280),
+        "prompt_hint": "vertical 9:16 mobile-first framing with clean safe margin at top and bottom",
+        "default_style": "ig_editorial",
+    },
+    {
+        "id": "ig_square",
+        "label": "IG Kare (1:1)",
+        "width": 1080,
+        "height": 1080,
+        "aspect_ratio": "1:1",
+        "req_size": (1024, 1024),
+        "prompt_hint": "clean square social media composition",
+        "default_style": "ig_editorial",
+    },
+    {
+        "id": "yt_thumb",
+        "label": "YouTube Kapak",
+        "width": 1280,
+        "height": 720,
+        "aspect_ratio": "16:9",
+        "req_size": (1280, 720),
+        "prompt_hint": "high-impact YouTube thumbnail composition, expressive focal subject with clean negative space on one side for title text",
+        "default_style": "yt_click",
+    },
+    {
+        "id": "yt_banner",
+        "label": "YouTube Banner",
+        "width": 2560,
+        "height": 1440,
+        "aspect_ratio": "16:9",
+        "req_size": (1280, 720),
+        "prompt_hint": "wide panoramic channel banner composition with main visual elements safely centered horizontally",
+        "default_style": "",
+    },
+    {
+        "id": "phone_wall",
+        "label": "Telefon Ekranı",
+        "width": 1170,
+        "height": 2532,
+        "aspect_ratio": "9:16",
+        "req_size": (576, 1248),
+        "prompt_hint": "tall edge-to-edge smartphone wallpaper composition with clean upper space for lock-screen clock",
+        "default_style": "",
+    },
+    {
+        "id": "x_banner",
+        "label": "X / LinkedIn Kapak",
+        "width": 1500,
+        "height": 500,
+        "aspect_ratio": "16:9",
+        "req_size": (1200, 400),
+        "prompt_hint": "ultra-wide panoramic header banner composition, clean minimal framing",
+        "default_style": "",
+    },
+]
+
+PLATFORM_MAP: dict[str, dict[str, Any]] = {p["id"]: p for p in PLATFORM_PRESETS}
+
+
+def get_platforms() -> list[dict[str, Any]]:
+    """Return the built-in social media / platform preset catalog."""
+    return [
+        {
+            "id": p["id"],
+            "label": p["label"],
+            "width": p["width"],
+            "height": p["height"],
+            "aspect_ratio": p["aspect_ratio"],
+            "default_style": p["default_style"],
+        }
+        for p in PLATFORM_PRESETS
+    ]
 
 
 def get_styles() -> list[dict[str, str]]:
@@ -186,9 +331,27 @@ TRANSLATE_TIMEOUT = 8
 class RateLimitError(RuntimeError):
     """Raised when an upstream free tier or API enforces a cooldown window."""
 
-    def __init__(self, message: str, retry_after: int = 45) -> None:
+    def __init__(self, message: str, retry_after: int = 45, code: str = "HTTP_429") -> None:
         super().__init__(message)
         self.retry_after = max(1, int(retry_after))
+        self.code = code
+
+
+class APIError(RuntimeError):
+    """Structured API error carrying a short machine-readable error code."""
+
+    def __init__(self, message: str, code: str = "API_ERROR") -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _classify_error_code(status_code: int, detail: str) -> str:
+    lower = (detail or "").lower()
+    if "3030" in lower or "flagged" in lower:
+        return "CF_3030"
+    if status_code:
+        return f"HTTP_{status_code}"
+    return "API_ERROR"
 
 
 def translate_prompt_to_english(prompt: str) -> tuple[str, str, bool]:
@@ -389,7 +552,7 @@ def _composite_masked_edit(
             )
             gray_mask = mask_im.convert("L").resize(orig_rgb.size, Image.Resampling.BILINEAR)
             binary_mask = gray_mask.point(lambda p: 255 if p > 25 else 0)
-            feather = max(6, min(20, orig_rgb.width // 64))
+            feather = max(4, min(14, orig_rgb.width // 90))
             soft_mask = binary_mask.filter(ImageFilter.GaussianBlur(radius=feather))
             blended = Image.composite(edit_fit, orig_rgb, soft_mask)
             buf = io.BytesIO()
@@ -400,6 +563,79 @@ def _composite_masked_edit(
             return buf.getvalue(), "image/jpeg"
     except Exception:
         return edited_bytes, mime_type
+
+
+def apply_image_adjustments(
+    path_str: str,
+    brightness: float = 1.0,
+    contrast: float = 1.0,
+    saturation: float = 1.0,
+    warmth: float = 0.0,
+) -> dict[str, Any]:
+    """Apply non-destructive exposure/color adjustments via Pillow and save a copy."""
+    from PIL import Image, ImageEnhance
+
+    try:
+        orig_bytes, _ = _load_reference_image(path_str)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+    def _clamp(v: float, lo: float, hi: float) -> float:
+        return max(lo, min(hi, float(v)))
+
+    b = _clamp(brightness, 0.4, 1.8)
+    c = _clamp(contrast, 0.4, 1.8)
+    s = _clamp(saturation, 0.0, 2.0)
+    w = _clamp(warmth, -1.0, 1.0)
+
+    try:
+        with Image.open(io.BytesIO(orig_bytes)) as im:
+            img = im.convert("RGB")
+            if abs(b - 1.0) > 0.005:
+                img = ImageEnhance.Brightness(img).enhance(b)
+            if abs(c - 1.0) > 0.005:
+                img = ImageEnhance.Contrast(img).enhance(c)
+            if abs(s - 1.0) > 0.005:
+                img = ImageEnhance.Color(img).enhance(s)
+            if abs(w) > 0.01:
+                r, g, bl = img.split()
+                r_shift = 1.0 + w * 0.16
+                b_shift = 1.0 - w * 0.16
+                r = r.point(lambda p: max(0, min(255, int(p * r_shift))))
+                bl = bl.point(lambda p: max(0, min(255, int(p * b_shift))))
+                img = Image.merge("RGB", (r, g, bl))
+
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=94, subsampling=0)
+            out_bytes = buf.getvalue()
+            out_w, out_h = img.size
+    except Exception as exc:
+        return {"ok": False, "error": f"Düzenleme hatası: {exc}"}
+
+    IMAGES_DIR.mkdir(parents=True, exist_ok=True)
+    stem = _slugify(Path(path_str).stem, max_len=24)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"{timestamp}_{stem}_adj_{uuid.uuid4().hex[:4]}.jpg"
+    out_path = IMAGES_DIR / filename
+    out_path.write_bytes(out_bytes)
+    b64_data = base64.b64encode(out_bytes).decode("ascii")
+
+    return {
+        "ok": True,
+        "filename": filename,
+        "rel_path": f"outputs/images/{filename}",
+        "abs_path": str(out_path),
+        "data_url": f"data:image/jpeg;base64,{b64_data}",
+        "width": out_w,
+        "height": out_h,
+        "model": "adjust",
+        "model_label": "Pozlama & Renk",
+        "elapsed_ms": 0,
+        "size_kb": round(len(out_bytes) / 1024, 1),
+        "edited": True,
+        "masked": False,
+        "translated": False,
+    }
 
 
 def _load_reference_image(path_str: str) -> tuple[bytes, str]:
@@ -468,6 +704,7 @@ def _call_pollinations(prompt: str, width: int, height: int) -> tuple[bytes, str
             raise RateLimitError(
                 f"Pollinations.ai ücretsiz sunucusu şu an yoğun. {wait} saniye sonra tekrar deneyin.",
                 retry_after=wait,
+                code="HTTP_503",
             )
 
     if resp.status_code in (402, 429):
@@ -476,6 +713,7 @@ def _call_pollinations(prompt: str, width: int, height: int) -> tuple[bytes, str
             f"Pollinations.ai ücretsiz kullanım limiti doldu (ağ başına 45 saniyede 1 görsel). "
             f"{wait} saniye sonra tekrar deneyebilir veya Ayarlar sekmesinden API anahtarı ekleyebilirsiniz.",
             retry_after=wait,
+            code=f"HTTP_{resp.status_code}",
         )
 
     if resp.status_code != 200:
@@ -546,11 +784,18 @@ def _call_cloudflare_flux(
                     _extract_error(resp)
                     or "Günlük ücretsiz Cloudflare görsel limitine ulaşıldı.",
                     retry_after=wait,
+                    code="HTTP_429",
                 )
             if resp.status_code != 200:
-                raise RuntimeError(
-                    f"Cloudflare Düzenleme Proxy HTTP {resp.status_code}: {_extract_error(resp)}"
-                )
+                detail = _extract_error(resp)
+                code = _classify_error_code(resp.status_code, detail)
+                try:
+                    jcode = resp.json().get("error_code")
+                    if jcode:
+                        code = str(jcode)
+                except ValueError:
+                    pass
+                raise APIError(detail, code=code)
             payload = resp.json()
             b64 = payload.get("image") if isinstance(payload, dict) else None
             if not b64:
@@ -576,11 +821,11 @@ def _call_cloudflare_flux(
             raise RateLimitError(
                 "Cloudflare Workers AI günlük ücretsiz kotası veya hız limiti doldu (HTTP 429).",
                 retry_after=wait,
+                code="HTTP_429",
             )
         if resp.status_code != 200:
-            raise RuntimeError(
-                f"Cloudflare FLUX.2 Klein HTTP {resp.status_code}: {_extract_cf_error(resp)}"
-            )
+            detail = _extract_cf_error(resp)
+            raise APIError(detail, code=_classify_error_code(resp.status_code, detail))
         payload = resp.json()
         if not payload.get("success"):
             raise RuntimeError(f"Cloudflare hatası: {_extract_cf_error(resp)}")
@@ -605,11 +850,18 @@ def _call_cloudflare_flux(
                 _extract_error(resp)
                 or "Günlük ücretsiz Cloudflare görsel limitine ulaşıldı.",
                 retry_after=wait,
+                code="HTTP_429",
             )
         if resp.status_code != 200:
-            raise RuntimeError(
-                f"Cloudflare Proxy HTTP {resp.status_code}: {_extract_error(resp)}"
-            )
+            detail = _extract_error(resp)
+            code = _classify_error_code(resp.status_code, detail)
+            try:
+                jcode = resp.json().get("error_code")
+                if jcode:
+                    code = str(jcode)
+            except ValueError:
+                pass
+            raise APIError(detail, code=code)
         ct = (resp.headers.get("Content-Type") or "").lower()
         if ct.startswith("image/"):
             return resp.content, ct
@@ -932,12 +1184,14 @@ def generate_image(
     reference_image_path: str = "",
     style_id: str = "none",
     mask_data_url: str = "",
+    platform_id: str = "custom",
 ) -> dict[str, Any]:
     """Generate or edit an image via the selected model and save it to ./outputs/images/."""
     clean_prompt = (prompt or "").strip()
     if not clean_prompt:
         return {"ok": False, "error": "Lütfen bir prompt girin."}
 
+    platform = PLATFORM_MAP.get(platform_id or "custom", PLATFORM_MAP["custom"])
     res_key = resolution if resolution in RESOLUTION_PRESETS else "medium"
     ratio_table = RESOLUTION_PRESETS[res_key]
     if aspect_ratio not in ratio_table:
@@ -987,13 +1241,22 @@ def generate_image(
             }
         mask_bytes = _decode_mask_data_url(mask_data_url)
 
-    width, height = ratio_table[aspect_ratio]
-    # Keep API request within native model dimensions for fhd (upscale locally to exact 1080p)
-    req_width, req_height = (
-        RESOLUTION_PRESETS["high"][aspect_ratio]
-        if res_key == "fhd"
-        else (width, height)
-    )
+    if platform["id"] != "custom":
+        width = int(platform["width"])
+        height = int(platform["height"])
+        effective_aspect = str(platform["aspect_ratio"])
+        req_width, req_height = platform["req_size"]
+        need_exact_resize = True
+    else:
+        width, height = ratio_table[aspect_ratio]
+        effective_aspect = aspect_ratio
+        # Keep API request within native model dimensions for fhd (upscale locally to exact 1080p)
+        req_width, req_height = (
+            RESOLUTION_PRESETS["high"][aspect_ratio]
+            if res_key == "fhd"
+            else (width, height)
+        )
+        need_exact_resize = res_key == "fhd"
     start = time.perf_counter()
 
     effective_prompt = clean_prompt
@@ -1009,12 +1272,15 @@ def generate_image(
     if style_suffix:
         effective_prompt = f"{effective_prompt}, {style_suffix}"
 
+    if platform["id"] != "custom" and platform["prompt_hint"] and not mask_bytes:
+        effective_prompt = f"{effective_prompt}, {platform['prompt_hint']}"
+
     if mask_bytes and ref_image is not None and model_id != "openai_dalle3":
         region = _describe_mask_region(mask_bytes)
         where = f" in the {region}" if region else ""
         effective_prompt = (
-            f"Edit only the highlighted subject{where} while keeping the rest of image 0 unchanged: "
-            f"{effective_prompt}"
+            f"Keep every other part, object, lighting, and background of image 0 completely identical and untouched. "
+            f"Modify ONLY the selected area{where}: {effective_prompt}"
         )
 
     try:
@@ -1034,7 +1300,7 @@ def generate_image(
         elif model_id == "openai_dalle3":
             img_bytes, content_type = _call_openai_dalle3(
                 effective_prompt,
-                aspect_ratio,
+                effective_aspect,
                 api_key or "",
                 resolution=res_key,
                 ref_image=ref_image,
@@ -1043,7 +1309,7 @@ def generate_image(
         elif model_id == "gemini_imagen":
             img_bytes, content_type = _call_gemini_imagen(
                 effective_prompt,
-                aspect_ratio,
+                effective_aspect,
                 api_key or "",
                 resolution=res_key,
                 ref_image=ref_image,
@@ -1051,7 +1317,7 @@ def generate_image(
         elif model_id == "fal_flux":
             img_bytes, content_type = _call_fal_flux(
                 effective_prompt,
-                aspect_ratio,
+                effective_aspect,
                 api_key or "",
                 width=req_width,
                 height=req_height,
@@ -1070,20 +1336,34 @@ def generate_image(
         return {
             "ok": False,
             "error": str(exc),
+            "error_code": exc.code,
             "retry_after": exc.retry_after,
+        }
+    except APIError as exc:
+        return {
+            "ok": False,
+            "error": str(exc),
+            "error_code": exc.code,
         }
     except requests.Timeout:
         return {
             "ok": False,
             "error": "İstek zaman aşımına uğradı (60s). Lütfen tekrar deneyin.",
+            "error_code": "TIMEOUT",
         }
     except requests.ConnectionError:
         return {
             "ok": False,
             "error": "İnternet bağlantısı veya servis erişimi sağlanamadı.",
+            "error_code": "NETWORK",
         }
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        msg = str(exc)
+        return {
+            "ok": False,
+            "error": msg,
+            "error_code": _classify_error_code(0, msg),
+        }
 
     if not img_bytes or len(img_bytes) < 64:
         return {
@@ -1098,7 +1378,7 @@ def generate_image(
         )
         ext, mime_type = _detect_image_format(img_bytes, mime_type)
 
-    if res_key == "fhd":
+    if need_exact_resize:
         img_bytes, mime_type = _resize_image_exact(img_bytes, width, height, mime_type)
         ext, mime_type = _detect_image_format(img_bytes, mime_type)
 
@@ -1122,6 +1402,8 @@ def generate_image(
         "height": height,
         "aspect_ratio": aspect_ratio,
         "resolution": res_key,
+        "platform": platform["id"],
+        "platform_label": platform["label"],
         "style": style_key,
         "edited": ref_image is not None,
         "masked": mask_bytes is not None,
@@ -1256,6 +1538,105 @@ def test_provider_connection(provider: str, vault: Vault) -> dict[str, Any]:
                     pass
                 suffix = f" ({name})" if name else ""
                 return {"ok": True, "message": f"Bağlantı başarılı{suffix}."}
+            return {
+                "ok": False,
+                "message": f"Doğrulama başarısız (HTTP {resp.status_code}).",
+            }
+
+        if provider == "kling":
+            token = build_kling_auth_token(api_key)
+            bases = [KLING_API_BASE]
+            if KLING_API_BASE != "https://api.klingai.com":
+                bases.append("https://api.klingai.com")
+            last_err = ""
+            for idx, base_url in enumerate(bases):
+                try:
+                    resp = requests.get(
+                        f"{base_url}/v1/videos/text2video",
+                        params={"pageNum": 1, "pageSize": 1},
+                        headers={
+                            "Authorization": f"Bearer {token}",
+                            "User-Agent": USER_AGENT,
+                        },
+                        timeout=TEST_TIMEOUT,
+                    )
+                except requests.ConnectionError as exc:
+                    last_err = str(exc)
+                    if idx + 1 < len(bases):
+                        continue
+                    raise
+                code = None
+                msg = ""
+                try:
+                    data = resp.json()
+                    if isinstance(data, dict):
+                        code = data.get("code")
+                        msg = str(data.get("message") or "")
+                except ValueError:
+                    msg = resp.text[:160]
+                lower_msg = msg.lower()
+                if resp.status_code == 200 and code == 0:
+                    return {"ok": True, "message": "Bağlantı başarılı (Kling AI doğrudan API aktif)."}
+                if code in (1100, 1101, 1102) or "balance" in lower_msg or "resource pack" in lower_msg:
+                    return {
+                        "ok": True,
+                        "message": "Anahtar doğrulandı ancak Kling API kredisi (Resource Pack) boş görünüyor.",
+                    }
+                if (resp.status_code in (401, 403) or code in (1000, 1001, 1002, 1003, 1004)) and idx + 1 < len(bases):
+                    last_err = msg
+                    continue
+                if resp.status_code in (401, 403) or code in (1000, 1001, 1002, 1003, 1004):
+                    return {
+                        "ok": False,
+                        "message": "Geçersiz Kling AI anahtarı. Access Key + Secret Key varsa 'ACCESS_KEY:SECRET_KEY' formatında girin.",
+                    }
+                return {
+                    "ok": False,
+                    "message": f"Doğrulama başarısız (HTTP {resp.status_code}): {msg or last_err}",
+                }
+            return {
+                "ok": False,
+                "message": f"Kling AI bağlantısı kurulamadı: {last_err}",
+            }
+
+        if provider == "runway":
+            resp = requests.get(
+                "https://api.dev.runwayml.com/v1/organization",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "X-Runway-Version": "2024-11-06",
+                    "User-Agent": USER_AGENT,
+                },
+                timeout=TEST_TIMEOUT,
+            )
+            if resp.status_code == 200:
+                return {"ok": True, "message": "Bağlantı başarılı (Runway Gen-4 aktif)."}
+            if resp.status_code in (401, 403):
+                return {"ok": False, "message": "Geçersiz Runway API anahtarı."}
+            return {
+                "ok": False,
+                "message": f"Doğrulama başarısız (HTTP {resp.status_code}).",
+            }
+
+        if provider == "replicate":
+            resp = requests.get(
+                "https://api.replicate.com/v1/account",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "User-Agent": USER_AGENT,
+                },
+                timeout=TEST_TIMEOUT,
+            )
+            if resp.status_code == 200:
+                name = ""
+                try:
+                    name = resp.json().get("username", "")
+                except ValueError:
+                    pass
+                suffix = f" ({name})" if name else ""
+                return {"ok": True, "message": f"Bağlantı başarılı{suffix} (Replicate aktif)."}
+            if resp.status_code in (401, 403):
+                return {"ok": False, "message": "Geçersiz Replicate API anahtarı."}
             return {
                 "ok": False,
                 "message": f"Doğrulama başarısız (HTTP {resp.status_code}).",

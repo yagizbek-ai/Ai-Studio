@@ -3,9 +3,12 @@
  *
  * Endpoints:
  *   GET  /health    -> service & model status
- *   POST /generate  -> FLUX.1 Schnell text-to-image (shares DAILY_LIMIT=10)
- *   POST /edit      -> FLUX.2 Klein 4B image editing / multi-ref (shares DAILY_LIMIT=10)
- *   POST /enhance   -> Gemma 4 26B prompt enhancer (separate 40/day quota)
+ *   POST /generate  -> FLUX.1 Schnell text-to-image (shares DAILY_LIMIT=30)
+ *   POST /edit      -> FLUX.2 Klein 4B image editing / multi-ref (shares DAILY_LIMIT=30)
+ *   POST /enhance   -> Llama 3.3 70B prompt enhancer (separate 40/day quota)
+ *
+ * Quota is incremented ONLY after AI.run() succeeds, so safety-filter blocks
+ * (e.g. error 3030) or transient errors never consume a user's daily quota.
  */
 
 const CORS_HEADERS = {
@@ -41,40 +44,41 @@ function getUtcDay() {
   return new Date().toISOString().slice(0, 10);
 }
 
-async function checkAndIncrementQuota(env, bucket, ip, dailyLimit) {
+async function readQuota(env, bucket, ip) {
   const day = getUtcDay();
   const key = `quota:${bucket}:${day}:${ip}`;
-
   if (env.RATE_LIMIT && typeof env.RATE_LIMIT.get === "function") {
     const raw = await env.RATE_LIMIT.get(key);
-    const used = Number.parseInt(raw || "0", 10) || 0;
-    if (used >= dailyLimit) {
-      return { allowed: false, remaining: 0 };
-    }
-    await env.RATE_LIMIT.put(key, String(used + 1), { expirationTtl: 86400 });
-    return { allowed: true, remaining: Math.max(0, dailyLimit - (used + 1)) };
+    return Number.parseInt(raw || "0", 10) || 0;
   }
-
   const cache = caches.default;
   const cacheReq = new Request(
     `https://quota.studio01.internal/${bucket}/${day}/${encodeURIComponent(ip)}`
   );
   const hit = await cache.match(cacheReq);
-  let used = 0;
-  if (hit) {
-    used = Number.parseInt(await hit.text(), 10) || 0;
+  if (!hit) return 0;
+  return Number.parseInt(await hit.text(), 10) || 0;
+}
+
+async function incrementQuota(env, bucket, ip, currentUsed) {
+  const day = getUtcDay();
+  const next = currentUsed + 1;
+  const key = `quota:${bucket}:${day}:${ip}`;
+  if (env.RATE_LIMIT && typeof env.RATE_LIMIT.put === "function") {
+    await env.RATE_LIMIT.put(key, String(next), { expirationTtl: 86400 });
+    return next;
   }
-  if (used >= dailyLimit) {
-    return { allowed: false, remaining: 0 };
-  }
-  const next = used + 1;
+  const cache = caches.default;
+  const cacheReq = new Request(
+    `https://quota.studio01.internal/${bucket}/${day}/${encodeURIComponent(ip)}`
+  );
   await cache.put(
     cacheReq,
     new Response(String(next), {
       headers: { "Cache-Control": "public, max-age=86400" },
     })
   );
-  return { allowed: true, remaining: Math.max(0, dailyLimit - next) };
+  return next;
 }
 
 function base64ToUint8Array(b64) {
@@ -94,6 +98,11 @@ function clampDim(value, fallback = 768) {
   return Math.round(clamped / 16) * 16;
 }
 
+function isSafetyFlag(msg) {
+  const lower = String(msg || "").toLowerCase();
+  return lower.includes("3030") || lower.includes("flagged");
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -101,7 +110,7 @@ export default {
     }
 
     const url = new URL(request.url);
-    const dailyLimit = Math.max(1, Number.parseInt(env.DAILY_LIMIT || "10", 10) || 10);
+    const dailyLimit = Math.max(1, Number.parseInt(env.DAILY_LIMIT || "30", 10) || 30);
     const enhanceLimit = Math.max(10, Number.parseInt(env.ENHANCE_LIMIT || "40", 10) || 40);
 
     if (request.method === "GET" && (url.pathname === "/health" || url.pathname === "/")) {
@@ -123,13 +132,13 @@ export default {
       try {
         body = await request.json();
       } catch {
-        return jsonResponse({ ok: false, error: "Geçersiz JSON gövdesi." }, 400);
+        return jsonResponse({ ok: false, error_code: "BAD_REQUEST", error: "Geçersiz JSON gövdesi." }, 400);
       }
 
       const prompt = String(body?.prompt || "").trim();
       if (!prompt || prompt.length > 1500) {
         return jsonResponse(
-          { ok: false, error: "Prompt 1 ile 1500 karakter arasında olmalıdır." },
+          { ok: false, error_code: "BAD_REQUEST", error: "Prompt 1 ile 1500 karakter arasında olmalıdır." },
           400
         );
       }
@@ -138,11 +147,12 @@ export default {
       const steps = Number.isFinite(rawSteps) ? Math.min(8, Math.max(1, rawSteps)) : 4;
 
       const ip = getClientIp(request);
-      const quota = await checkAndIncrementQuota(env, "img", ip, dailyLimit);
-      if (!quota.allowed) {
+      const used = await readQuota(env, "img", ip);
+      if (used >= dailyLimit) {
         return jsonResponse(
           {
             ok: false,
+            error_code: "HTTP_429",
             error: `Günlük ücretsiz görsel limitine (${dailyLimit}) ulaşıldı. Yarın tekrar deneyebilir veya Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz.`,
             retry_after: 3600,
           },
@@ -154,21 +164,27 @@ export default {
       try {
         const result = await env.AI.run(MODEL_GENERATE, { prompt, steps });
         if (!result || !result.image) {
-          return jsonResponse({ ok: false, error: "Model görsel üretemedi." }, 502);
+          return jsonResponse({ ok: false, error_code: "HTTP_502", error: "Model görsel üretemedi." }, 502);
         }
+        const nextUsed = await incrementQuota(env, "img", ip, used);
+        const remaining = Math.max(0, dailyLimit - nextUsed);
         return jsonResponse(
           {
             ok: true,
             image: result.image,
             mime_type: "image/jpeg",
-            remaining: quota.remaining,
+            remaining,
           },
           200,
-          { "X-RateLimit-Remaining": String(quota.remaining) }
+          { "X-RateLimit-Remaining": String(remaining) }
         );
       } catch (err) {
+        const msg = err?.message || String(err);
+        if (isSafetyFlag(msg)) {
+          return jsonResponse({ ok: false, error_code: "CF_3030", error: msg }, 422);
+        }
         return jsonResponse(
-          { ok: false, error: `Workers AI hatası: ${err?.message || String(err)}` },
+          { ok: false, error_code: "HTTP_500", error: `Workers AI hatası: ${msg}` },
           500
         );
       }
@@ -179,7 +195,7 @@ export default {
       try {
         body = await request.json();
       } catch {
-        return jsonResponse({ ok: false, error: "Geçersiz JSON gövdesi." }, 400);
+        return jsonResponse({ ok: false, error_code: "BAD_REQUEST", error: "Geçersiz JSON gövdesi." }, 400);
       }
 
       const prompt = String(body?.prompt || "").trim();
@@ -187,23 +203,24 @@ export default {
       const mimeType = String(body?.mime_type || "image/jpeg").trim();
       if (!prompt || prompt.length > 1500) {
         return jsonResponse(
-          { ok: false, error: "Düzenleme promptu 1 ile 1500 karakter arasında olmalıdır." },
+          { ok: false, error_code: "BAD_REQUEST", error: "Düzenleme promptu 1 ile 1500 karakter arasında olmalıdır." },
           400
         );
       }
       if (!imageB64) {
-        return jsonResponse({ ok: false, error: "Referans görsel eksik." }, 400);
+        return jsonResponse({ ok: false, error_code: "BAD_REQUEST", error: "Referans görsel eksik." }, 400);
       }
 
       const width = clampDim(body?.width, 768);
       const height = clampDim(body?.height, 768);
 
       const ip = getClientIp(request);
-      const quota = await checkAndIncrementQuota(env, "img", ip, dailyLimit);
-      if (!quota.allowed) {
+      const used = await readQuota(env, "img", ip);
+      if (used >= dailyLimit) {
         return jsonResponse(
           {
             ok: false,
+            error_code: "HTTP_429",
             error: `Günlük ücretsiz görsel limitine (${dailyLimit}) ulaşıldı. Yarın tekrar deneyebilir veya Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz.`,
             retry_after: 3600,
           },
@@ -229,21 +246,27 @@ export default {
           },
         });
         if (!result || !result.image) {
-          return jsonResponse({ ok: false, error: "Düzenleme modeli görsel üretemedi." }, 502);
+          return jsonResponse({ ok: false, error_code: "HTTP_502", error: "Düzenleme modeli görsel üretemedi." }, 502);
         }
+        const nextUsed = await incrementQuota(env, "img", ip, used);
+        const remaining = Math.max(0, dailyLimit - nextUsed);
         return jsonResponse(
           {
             ok: true,
             image: result.image,
             mime_type: "image/jpeg",
-            remaining: quota.remaining,
+            remaining,
           },
           200,
-          { "X-RateLimit-Remaining": String(quota.remaining) }
+          { "X-RateLimit-Remaining": String(remaining) }
         );
       } catch (err) {
+        const msg = err?.message || String(err);
+        if (isSafetyFlag(msg)) {
+          return jsonResponse({ ok: false, error_code: "CF_3030", error: msg }, 422);
+        }
         return jsonResponse(
-          { ok: false, error: `FLUX.2 Klein düzenleme hatası: ${err?.message || String(err)}` },
+          { ok: false, error_code: "HTTP_500", error: `FLUX.2 Klein düzenleme hatası: ${msg}` },
           500
         );
       }
@@ -254,23 +277,23 @@ export default {
       try {
         body = await request.json();
       } catch {
-        return jsonResponse({ ok: false, error: "Geçersiz JSON gövdesi." }, 400);
+        return jsonResponse({ ok: false, error_code: "BAD_REQUEST", error: "Geçersiz JSON gövdesi." }, 400);
       }
 
       const prompt = String(body?.prompt || "").trim();
       const style = String(body?.style || "").trim();
       if (!prompt || prompt.length > 800) {
         return jsonResponse(
-          { ok: false, error: "Prompt 1 ile 800 karakter arasında olmalıdır." },
+          { ok: false, error_code: "BAD_REQUEST", error: "Prompt 1 ile 800 karakter arasında olmalıdır." },
           400
         );
       }
 
       const ip = getClientIp(request);
-      const quota = await checkAndIncrementQuota(env, "enhance", ip, enhanceLimit);
-      if (!quota.allowed) {
+      const used = await readQuota(env, "enhance", ip);
+      if (used >= enhanceLimit) {
         return jsonResponse(
-          { ok: false, error: "Günlük prompt güçlendirme limitine ulaşıldı." },
+          { ok: false, error_code: "HTTP_429", error: "Günlük prompt güçlendirme limitine ulaşıldı." },
           429,
           { "Retry-After": "3600" }
         );
@@ -301,17 +324,18 @@ export default {
           .trim()
           .replace(/^["']|["']$/g, "");
         if (!text) {
-          return jsonResponse({ ok: false, error: "Prompt güçlendirilemedi." }, 502);
+          return jsonResponse({ ok: false, error_code: "HTTP_502", error: "Prompt güçlendirilemedi." }, 502);
         }
-        return jsonResponse({ ok: true, enhanced: text, remaining: quota.remaining });
+        const nextUsed = await incrementQuota(env, "enhance", ip, used);
+        return jsonResponse({ ok: true, enhanced: text, remaining: Math.max(0, enhanceLimit - nextUsed) });
       } catch (err) {
         return jsonResponse(
-          { ok: false, error: `Prompt güçlendirme hatası: ${err?.message || String(err)}` },
+          { ok: false, error_code: "HTTP_500", error: `Prompt güçlendirme hatası: ${err?.message || String(err)}` },
           500
         );
       }
     }
 
-    return jsonResponse({ ok: false, error: "Bulunamadı." }, 404);
+    return jsonResponse({ ok: false, error_code: "HTTP_404", error: "Bulunamadı." }, 404);
   },
 };

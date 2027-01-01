@@ -3,7 +3,7 @@
 Bu klasör, **STUDIO-01** kullanıcılarının hiç API anahtarı girmeden **filigransız ve ücretsiz `FLUX.1 Schnell`** ile görsel üretebilmesi için hazır bir Cloudflare Worker içerir.
 
 - Kredi kartı gerekmez (Cloudflare günlük **10.000 neuron** ücretsiz kota verir).
-- IP başına varsayılan **günde 10 görsel** sınırı vardır (`DAILY_LIMIT`).
+- IP başına varsayılan **günde 30 görsel** sınırı vardır (`DAILY_LIMIT`).
 - **Canlı Proxy URL:** `https://studio01-free-proxy.yagizbek-ai.workers.dev` (uygulamaya varsayılan olarak tanımlıdır).
 
 ## Kurulum (2 Yöntem)
