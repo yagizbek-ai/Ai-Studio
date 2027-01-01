@@ -382,10 +382,213 @@ class Studio01Tests(unittest.TestCase):
         del_res = audio_studio.delete_audio(str(tts_p))
         self.assertTrue(del_res["ok"], del_res)
 
+    def test_audio_studio_speed_duration_and_loudness(self) -> None:
+        import subprocess
+        import audio_engine
+        import audio_studio
+
+        ffmpeg_exe = audio_engine._get_ffmpeg_exe()
+
+        def _mean_db(p: Path) -> float:
+            proc = subprocess.run(
+                [ffmpeg_exe, "-i", str(p), "-af", "volumedetect", "-f", "null", "-"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                timeout=30,
+                creationflags=audio_engine._subprocess_flags(),
+            )
+            txt = proc.stderr.decode("utf-8", errors="ignore")
+            m = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", txt)
+            self.assertIsNotNone(m, f"mean_volume not found in volumedetect output for {p}")
+            return float(m.group(1))
+
+        # 1. Custom music duration (4s) + strong loudness (150%) + fades
+        mus = audio_studio.generate_music(
+            engine_id="local_music",
+            ambient_id="lofi_pulse",
+            duration=4.0,
+            volume_pct=150,
+            intensity="strong",
+            fade_in=0.4,
+            fade_out=0.6,
+        )
+        self.assertTrue(mus["ok"], mus)
+        mus_p = Path(mus["abs_path"])
+        self._created_files.append(mus_p)
+        self.assertAlmostEqual(mus["duration"], 4.0, delta=0.5)
+        self.assertEqual(mus["volume_pct"], 150)
+        self.assertEqual(mus["intensity"], "strong")
+
+        # 2. Custom SFX durations honored (whoosh 1.5s, ui_click 1.0s)
+        sfx_w = audio_studio.generate_sfx(engine_id="local_sfx", sfx_id="whoosh", duration=1.5)
+        self.assertTrue(sfx_w["ok"], sfx_w)
+        sfx_w_p = Path(sfx_w["abs_path"])
+        self._created_files.append(sfx_w_p)
+        self.assertAlmostEqual(sfx_w["duration"], 1.5, delta=0.4)
+
+        sfx_c = audio_studio.generate_sfx(engine_id="local_sfx", sfx_id="ui_click", duration=1.0)
+        self.assertTrue(sfx_c["ok"], sfx_c)
+        sfx_c_p = Path(sfx_c["abs_path"])
+        self._created_files.append(sfx_c_p)
+        self.assertAlmostEqual(sfx_c["duration"], 1.0, delta=0.4)
+
+        # 3. Objective loudness check: volume_pct=180 + strong vs volume_pct=40 + soft
+        soft = audio_studio.generate_music(
+            engine_id="local_music",
+            ambient_id="cinematic_drone",
+            duration=3.0,
+            volume_pct=40,
+            intensity="soft",
+        )
+        loud = audio_studio.generate_music(
+            engine_id="local_music",
+            ambient_id="cinematic_drone",
+            duration=3.0,
+            volume_pct=180,
+            intensity="strong",
+        )
+        self.assertTrue(soft["ok"], soft)
+        self.assertTrue(loud["ok"], loud)
+        soft_p = Path(soft["abs_path"])
+        loud_p = Path(loud["abs_path"])
+        self._created_files.extend([soft_p, loud_p])
+        db_soft = _mean_db(soft_p)
+        db_loud = _mean_db(loud_p)
+        self.assertGreater(db_loud - db_soft, 5.0, f"Expected loud ({db_loud} dB) > soft ({db_soft} dB) + 5 dB")
+
+        # 4. TTS slow (0.75x) vs fast (1.45x) speaking speed
+        phrase = "Prometheus yerel yapay zeka stüdyosunda konuşma hızı ve ses şiddeti artık tamamen sizin kontrolünüzde."
+        tts_slow = audio_studio.synthesize_speech(
+            phrase,
+            engine_id="edge_tts",
+            voice_id="tr-TR-AhmetNeural",
+            speed=0.75,
+            volume_pct=110,
+            intensity="normal",
+        )
+        tts_fast = audio_studio.synthesize_speech(
+            phrase,
+            engine_id="edge_tts",
+            voice_id="tr-TR-AhmetNeural",
+            speed=1.45,
+            volume_pct=110,
+            intensity="normal",
+        )
+        self.assertTrue(tts_slow["ok"], tts_slow)
+        self.assertTrue(tts_fast["ok"], tts_fast)
+        self._created_files.extend([Path(tts_slow["abs_path"]), Path(tts_fast["abs_path"])])
+        self.assertGreater(tts_slow["duration"], tts_fast["duration"] * 1.4, f"slow={tts_slow['duration']} fast={tts_fast['duration']}")
+        self.assertEqual(tts_slow["speed"], 0.75)
+        self.assertEqual(tts_fast["speed"], 1.45)
+
+        # 5. TTS target_duration=4.0 exact fit
+        tts_fit = audio_studio.synthesize_speech(
+            "Merhaba dünya, bu kısa bir hedef süre testidir.",
+            engine_id="edge_tts",
+            voice_id="tr-TR-AhmetNeural",
+            target_duration=4.0,
+        )
+        self.assertTrue(tts_fit["ok"], tts_fit)
+        self._created_files.append(Path(tts_fit["abs_path"]))
+        self.assertGreaterEqual(tts_fit["duration"], 3.4)
+        self.assertLessEqual(tts_fit["duration"], 4.6)
+
+    def test_cloudflare_wizard_and_url_security(self) -> None:
+        from unittest.mock import MagicMock, patch
+        import generators
+        import vault as vault_mod
+
+        # 1. extract_cloudflare_account_id
+        sample_acct = "0123456789abcdef0123456789ABCDEF"
+        self.assertEqual(generators.extract_cloudflare_account_id(sample_acct), sample_acct.lower())
+        self.assertEqual(
+            generators.extract_cloudflare_account_id(f"https://dash.cloudflare.com/{sample_acct}/ai/workers-ai"),
+            sample_acct.lower(),
+        )
+        self.assertEqual(generators.extract_cloudflare_account_id("not-an-account-id"), "")
+
+        # 2. Isolated in-memory fake vault so real user keyring is never touched
+        store: dict[str, str] = {}
+
+        class FakeVault:
+            def get_raw_key(self, provider: str) -> str | None:
+                return store.get(provider)
+
+            def set_key(self, provider: str, val: str) -> dict:
+                store[provider] = val
+                return {"ok": True}
+
+            def list_masked_keys(self) -> dict:
+                return {
+                    p: {"configured": p in store, "masked": "••••" if p in store else ""}
+                    for p in vault_mod.PROVIDERS
+                }
+
+            def get_backend_info(self) -> dict:
+                return {"backend": "keyring", "label": "Fake"}
+
+        api = app_main.StudioAPI(vault=FakeVault())  # type: ignore[arg-type]
+        self.addCleanup(api.shutdown)
+
+        # 3. URL opener security allowlist
+        with patch("main.webbrowser.open") as mock_open:
+            self.assertFalse(api.open_external_url("http://dash.cloudflare.com/")["ok"])
+            self.assertFalse(api.open_external_url("javascript:alert(1)")["ok"])
+            self.assertFalse(api.open_external_url("https://evil.example.com/phish")["ok"])
+            mock_open.assert_not_called()
+            ok_res = api.open_external_url("https://dash.cloudflare.com/profile/api-tokens")
+            self.assertTrue(ok_res["ok"])
+            mock_open.assert_called_once()
+
+        # 4. Initial status reports shared_pool
+        st0 = api.get_status()
+        self.assertEqual(st0["cloudflare_mode"], "shared_pool")
+        self.assertFalse(st0["cloudflare_personal"])
+
+        # 5. Format validations reject bad input before touching network
+        self.assertEqual(api.connect_cloudflare_wizard("bad", "tok_" + "x" * 24)["error_code"], "ACCOUNT_FORMAT")
+        self.assertEqual(api.connect_cloudflare_wizard(sample_acct, "https://example.com")["error_code"], "TOKEN_FORMAT")
+        self.assertEqual(api.connect_cloudflare_wizard(sample_acct, "short")["error_code"], "TOKEN_FORMAT")
+
+        def _fake_resp(code: int, payload: dict):
+            r = MagicMock()
+            r.status_code = code
+            r.json.return_value = payload
+            return r
+
+        # 6. Valid token + missing Workers AI perm -> fails without saving
+        with patch(
+            "generators.requests.get",
+            side_effect=[
+                _fake_resp(200, {"success": True}),
+                _fake_resp(403, {"success": False}),
+            ],
+        ):
+            fail_perm = api.connect_cloudflare_wizard(sample_acct, "cfut_" + "a" * 30)
+        self.assertFalse(fail_perm["ok"])
+        self.assertEqual(fail_perm["error_code"], "ACCOUNT_OR_PERM_ERROR")
+        self.assertNotIn("cloudflare", store)
+
+        # 7. Valid token + valid AI check -> saves and switches to personal_direct
+        full_url = f"https://dash.cloudflare.com/{sample_acct}/ai/workers-ai"
+        with patch(
+            "generators.requests.get",
+            side_effect=[
+                _fake_resp(200, {"success": True}),
+                _fake_resp(200, {"success": True, "result": []}),
+            ],
+        ):
+            ok_conn = api.connect_cloudflare_wizard(full_url, "cfut_" + "b" * 30)
+        self.assertTrue(ok_conn["ok"], ok_conn)
+        self.assertEqual(store["cloudflare"], f"{sample_acct.lower()}:{'cfut_' + 'b' * 30}")
+        self.assertEqual(ok_conn["status"]["cloudflare_mode"], "personal_direct")
+        self.assertTrue(ok_conn["status"]["cloudflare_personal"])
+
     def test_ui_contracts_and_i18n(self) -> None:
         html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
         pro_js = (ROOT / "ui" / "pro_studio.js").read_text(encoding="utf-8")
         audio_js = (ROOT / "ui" / "audio_studio.js").read_text(encoding="utf-8")
+        cf_js = (ROOT / "ui" / "cf_wizard.js").read_text(encoding="utf-8")
 
         # 1. TR / EN i18n parity
         m_tr = re.search(r"tr:\s*\{(.*?)\n\s*\},\s*\n\s*en:\s*\{", html, re.S)
@@ -398,21 +601,23 @@ class Studio01Tests(unittest.TestCase):
         self.assertEqual(tr_keys - en_keys, set(), f"Missing in EN: {tr_keys - en_keys}")
         self.assertEqual(en_keys - tr_keys, set(), f"Missing in TR: {en_keys - tr_keys}")
 
-        # 2. All StudioAPI bridge methods called by index.html, pro_studio.js & audio_studio.js exist on StudioAPI
+        # 2. All StudioAPI bridge methods called by JS exist on StudioAPI
         api_methods = {n for n in dir(app_main.StudioAPI) if not n.startswith("_")}
         called_index = set(re.findall(r"state\.api\.([a-zA-Z0-9_]+)\s*\(", html))
         called_pro = set(re.findall(r"bridge\.([a-zA-Z0-9_]+)\s*\(", pro_js))
         called_audio = set(re.findall(r"bridge\.([a-zA-Z0-9_]+)\s*\(", audio_js))
-        all_called = called_index | called_pro | called_audio
+        called_cf = set(re.findall(r"bridge\.([a-zA-Z0-9_]+)\s*\(", cf_js))
+        all_called = called_index | called_pro | called_audio | called_cf
         missing_api = all_called - api_methods
         self.assertEqual(missing_api, set(), f"Missing StudioAPI methods: {missing_api}")
 
-        # 3. All static $('id') referenced in HTML, pro_studio.js & audio_studio.js exist in DOM
+        # 3. All static $('id') referenced in HTML and JS files exist in DOM
         dom_ids = set(re.findall(r'\bid="([^"]+)"', html))
         ref_ids_html = set(re.findall(r"\$\('([^']+)'\)", html))
         ref_ids_pro = set(re.findall(r"\$\('([^']+)'\)", pro_js))
         ref_ids_audio = set(re.findall(r"\$\('([^']+)'\)", audio_js))
-        missing_ids = (ref_ids_html | ref_ids_pro | ref_ids_audio) - dom_ids
+        ref_ids_cf = set(re.findall(r"\$\('([^']+)'\)", cf_js))
+        missing_ids = (ref_ids_html | ref_ids_pro | ref_ids_audio | ref_ids_cf) - dom_ids
         self.assertEqual(missing_ids, set(), f"Missing DOM IDs: {missing_ids}")
 
         # 4. Balanced braces/parens in pro_studio.js via real token scanner
@@ -469,6 +674,9 @@ class Studio01Tests(unittest.TestCase):
         stripped_audio = _strip_js(audio_js)
         self.assertEqual(stripped_audio.count("{"), stripped_audio.count("}"), "Unbalanced {} in audio_studio.js")
         self.assertEqual(stripped_audio.count("("), stripped_audio.count(")"), "Unbalanced () in audio_studio.js")
+        stripped_cf = _strip_js(cf_js)
+        self.assertEqual(stripped_cf.count("{"), stripped_cf.count("}"), "Unbalanced {} in cf_wizard.js")
+        self.assertEqual(stripped_cf.count("("), stripped_cf.count(")"), "Unbalanced () in cf_wizard.js")
 
 
 if __name__ == "__main__":

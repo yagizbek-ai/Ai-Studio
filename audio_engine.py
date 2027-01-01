@@ -188,12 +188,14 @@ def _openai_tts_fallback(
     out_path: Path,
     api_key: str,
     instructions: str = "",
+    speed: float = 1.0,
 ) -> None:
     if voice_id in {"onyx", "nova", "coral", "ash", "sage", "alloy", "echo", "fable", "shimmer"}:
         openai_voice = voice_id
     else:
         openai_voice = "onyx" if any(k in voice_id for k in ("Ahmet", "Andrew", "Brian", "Christopher")) else "nova"
 
+    safe_speed = max(0.5, min(2.0, float(speed or 1.0)))
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
@@ -205,6 +207,8 @@ def _openai_tts_fallback(
         "voice": openai_voice,
         "response_format": "mp3",
     }
+    if abs(safe_speed - 1.0) >= 0.01:
+        payload_primary["speed"] = round(safe_speed, 2)
     if instructions and instructions.strip():
         payload_primary["instructions"] = instructions.strip()[:500]
 
@@ -215,15 +219,18 @@ def _openai_tts_fallback(
         timeout=60,
     )
     if resp.status_code in (400, 404):
+        payload_fallback: dict[str, Any] = {
+            "model": "tts-1",
+            "input": text,
+            "voice": openai_voice,
+            "response_format": "mp3",
+        }
+        if abs(safe_speed - 1.0) >= 0.01:
+            payload_fallback["speed"] = round(safe_speed, 2)
         resp = requests.post(
             "https://api.openai.com/v1/audio/speech",
             headers=headers,
-            json={
-                "model": "tts-1",
-                "input": text,
-                "voice": openai_voice,
-                "response_format": "mp3",
-            },
+            json=payload_fallback,
             timeout=60,
         )
     if resp.status_code != 200 or len(resp.content) < 256:

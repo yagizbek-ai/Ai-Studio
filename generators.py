@@ -1524,6 +1524,98 @@ def generate_image(
     }
 
 
+def extract_cloudflare_account_id(raw: str) -> str:
+    """Extract a 32-char hex Cloudflare Account ID from a raw string or dashboard URL."""
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return ""
+    match = re.search(r"(?<![0-9a-fA-F])([0-9a-fA-F]{32})(?![0-9a-fA-F])", cleaned)
+    return match.group(1).lower() if match else ""
+
+
+def verify_cloudflare_direct_credentials(
+    account_id: str,
+    api_token: str,
+    timeout: int = 12,
+) -> dict[str, Any]:
+    """Verify both token validity and 0-Neuron Workers AI permission for an Account ID."""
+    clean_acct = extract_cloudflare_account_id(account_id)
+    clean_tok = (api_token or "").strip()
+    if not clean_acct:
+        return {
+            "ok": False,
+            "token_ok": False,
+            "ai_ok": False,
+            "error_code": "ACCOUNT_FORMAT",
+            "message": "Geçerli bir 32 karakterlik Cloudflare Account ID girin.",
+        }
+    if not clean_tok:
+        return {
+            "ok": False,
+            "token_ok": False,
+            "ai_ok": False,
+            "error_code": "TOKEN_FORMAT",
+            "message": "API Token boş olamaz.",
+        }
+
+    headers = {
+        "Authorization": f"Bearer {clean_tok}",
+        "User-Agent": USER_AGENT,
+    }
+    resp = requests.get(
+        "https://api.cloudflare.com/client/v4/user/tokens/verify",
+        headers=headers,
+        timeout=timeout,
+    )
+    tok_valid = False
+    if resp.status_code == 200:
+        try:
+            tok_valid = bool(resp.json().get("success"))
+        except ValueError:
+            tok_valid = False
+    if not tok_valid:
+        return {
+            "ok": False,
+            "token_ok": False,
+            "ai_ok": False,
+            "error_code": "TOKEN_INVALID",
+            "message": "API Token geçersiz veya süresi dolmuş. Cloudflare API Tokens sayfasından yeni bir Workers AI token'ı oluşturun.",
+        }
+
+    # 0-Neuron read check: confirms Account ID matches token + Workers AI permission is granted
+    ai_resp = requests.get(
+        f"https://api.cloudflare.com/client/v4/accounts/{clean_acct}/ai/models/search?per_page=1",
+        headers=headers,
+        timeout=timeout,
+    )
+    if ai_resp.status_code == 200:
+        try:
+            if ai_resp.json().get("success"):
+                return {
+                    "ok": True,
+                    "token_ok": True,
+                    "ai_ok": True,
+                    "message": "Token ve Workers AI izni doğrulandı! Kişisel günlük 10.000 Neurons kotanız aktif.",
+                }
+        except ValueError:
+            pass
+    if ai_resp.status_code in (401, 403, 404):
+        return {
+            "ok": False,
+            "token_ok": True,
+            "ai_ok": False,
+            "error_code": "ACCOUNT_OR_PERM_ERROR",
+            "message": "Token geçerli ancak Account ID hatalı veya 'Workers AI' izni eksik. Cloudflare'de 'Workers AI' şablonuyla token oluşturduğunuzdan ve Account ID'nin doğru olduğundan emin olun.",
+        }
+    return {
+        "ok": False,
+        "token_ok": True,
+        "ai_ok": False,
+        "error_code": f"HTTP_{ai_resp.status_code}",
+        "message": f"Cloudflare doğrulama yanıtı başarısız (HTTP {ai_resp.status_code}).",
+    }
+
+
 def test_provider_connection(provider: str, vault: Vault) -> dict[str, Any]:
     """Run a lightweight auth check against the configured provider API."""
     provider = (provider or "").strip().lower()
@@ -1558,27 +1650,7 @@ def test_provider_connection(provider: str, vault: Vault) -> dict[str, Any]:
                     "ok": False,
                     "message": f"Proxy doğrulanamadı (HTTP {resp.status_code}).",
                 }
-            resp = requests.get(
-                "https://api.cloudflare.com/client/v4/user/tokens/verify",
-                headers={
-                    "Authorization": f"Bearer {second}",
-                    "User-Agent": USER_AGENT,
-                },
-                timeout=TEST_TIMEOUT,
-            )
-            if resp.status_code == 200:
-                try:
-                    if resp.json().get("success"):
-                        return {
-                            "ok": True,
-                            "message": "Bağlantı başarılı (Cloudflare Workers AI aktif).",
-                        }
-                except ValueError:
-                    pass
-            return {
-                "ok": False,
-                "message": f"Doğrulama başarısız (HTTP {resp.status_code}).",
-            }
+            return verify_cloudflare_direct_credentials(first, second, timeout=TEST_TIMEOUT)
 
         if provider == "openai":
             resp = requests.get(

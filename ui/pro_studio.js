@@ -143,18 +143,29 @@
     const data = sum || proState.usageSummary;
     if (!data) return;
 
+    const ctx = S();
+    const isPersonal = Boolean(ctx && ctx.state && ctx.state.cfPersonal);
     const pillLbl = $('header-cf-label');
     if (pillLbl) {
       const usedK = data.cf_neurons_today >= 1000
         ? `${(data.cf_neurons_today / 1000).toFixed(1)}K`
         : `${data.cf_neurons_today}`;
-      pillLbl.textContent = `CF ${usedK}/10K`;
+      const modeTag = isPersonal
+        ? (isEn() ? 'OWN' : 'KİŞİSEL')
+        : (isEn() ? 'SHARED' : 'ORTAK');
+      pillLbl.textContent = `CF ${modeTag} ${usedK}/10K`;
+    }
+    const pillBtn = $('header-cf-pill');
+    if (pillBtn) {
+      pillBtn.title = isPersonal
+        ? (isEn() ? 'Personal Cloudflare free quota (10,000 Neurons/day) · Click for usage details' : 'Kişisel Cloudflare ücretsiz kotanız (10.000 Neurons/gün) · Detay için tıklayın')
+        : (isEn() ? 'Shared free pool — click to connect your own free Cloudflare account in 2 min' : 'Ortak ücretsiz havuz — 2 dakikada kendi ücretsiz Cloudflare hesabınızı bağlamak için tıklayın');
     }
     const pillDot = $('header-cf-dot');
     if (pillDot) {
       pillDot.className = data.cf_neurons_pct >= 90
         ? 'w-1.5 h-1.5 bg-[#EF4444]'
-        : (data.cf_neurons_pct >= 65 ? 'w-1.5 h-1.5 bg-accent' : 'w-1.5 h-1.5 bg-[#22C55E]');
+        : (data.cf_neurons_pct >= 65 || !isPersonal ? 'w-1.5 h-1.5 bg-accent' : 'w-1.5 h-1.5 bg-[#22C55E]');
     }
 
     const cfNums = $('usage-cf-nums');
@@ -1748,9 +1759,13 @@
       if (el) el.addEventListener(evt, fn);
     };
 
-    // Header CF quota pill → open Settings & scroll to usage dashboard
+    // Header CF quota pill → open interactive wizard if on shared pool, else usage dashboard
     on('header-cf-pill', 'click', () => {
       const ctx = S();
+      if (!(ctx && ctx.state && ctx.state.cfPersonal) && window.StudioCFWizard && typeof window.StudioCFWizard.open === 'function') {
+        window.StudioCFWizard.open(1);
+        return;
+      }
       if (ctx) ctx.switchTab('settings');
       setTimeout(() => {
         const card = $('usage-dashboard-card');

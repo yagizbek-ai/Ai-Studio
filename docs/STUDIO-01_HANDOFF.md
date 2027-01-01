@@ -148,7 +148,7 @@ flowchart LR
 ## 4. Canlı Bulut Kaynakları (Gizli Anahtar İçermez)
 
 - **GitHub Deposu:** `https://github.com/yagizbek-ai/Ai-Studio` *(hesap: `yagizbek-ai`)*
-  - **Önemli:** GitHub en son `c12a6f7` commit'ine kadar eşitlendi; sonraki tüm yerel commit'ler (`4cebcbb` ve sonrası) **yalnızca yerelde** duruyor. Kullanıcı açıkça istemedikçe GitHub'a push edilmez.
+  - **Önemli:** GitHub en son `d10aa38` commit'ine kadar eşitlendi; yeni özellikler (Ses hız/süre/şiddet ve Cloudflare 4 adımlı kurulum sihirbazı) kullanıcı onayıyla `gh.cmd` Git Data REST API üzerinden tek atomik commit olarak eşitlenir. Kullanıcı açıkça istemedikçe GitHub'a push edilmez.
 - **Cloudflare Account ID:** `c3c57087216712c0ccdcfd35f0563084`
 - **Canlı Cloudflare Worker Proxy:** `https://studio01-free-proxy.yagizbek-ai.workers.dev`
   - Binding: `AI`, `DAILY_LIMIT="0"`, `ENHANCE_LIMIT="0"`, `DAILY_NEURONS_LIMIT="10000"` (Cloudflare 10.000 Neurons/gün ücretsiz tavanı; `3036`/`3040` hataları temiz `429`/`503` olarak döner)
@@ -179,7 +179,7 @@ flowchart LR
   ```powershell
   .\venv\Scripts\python.exe -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
   ```
-- **GitHub Push Notu:** Düz `git push` Windows Credential Manager penceresinde takılır. Push istenirse GitHub eklentisinin `gh.cmd` REST API'sini kullan (`& "C:\Users\umity\.gemini\config\plugins\github\skills\github\scripts\gh.cmd" api -X PUT repos/yagizbek-ai/Ai-Studio/contents/...`); `gh auth setup-git` çalıştırma.
+- **GitHub Push Notu:** Düz `git push` Windows Credential Manager penceresinde takılır. Push istenirse GitHub eklentisinin `gh.cmd` Git Data REST API'sini (`/git/blobs` → `/git/trees` → `/git/commits` → `PATCH /git/refs/heads/main`, Python `subprocess` `--input -` ile) kullan; `gh` ve `git` komutlarını aynı satırda zincirleme ve `gh auth setup-git` çalıştırma.
 
 ---
 
@@ -269,6 +269,15 @@ flowchart LR
 14. **2027-01-01 — Prometheus Marka Geçişi & Gemini Video 429 Metin Düzeltmesi:**
     - `main.py`, `ui/index.html`, `ui/audio_studio.js`, `README.md`: Görünen uygulama adı, pencere başlığı, üst bar, açılış modalı ve ses rozetleri **`Prometheus`** olarak güncellendi. Kayıtlı API anahtarlarını, kullanıcı ayarlarını ve canlı proxy'yi korumak için Windows Keyring servis adı (`STUDIO-01`), `localStorage` anahtarları (`studio01_*`) ve Cloudflare Worker URL'si (`studio01-free-proxy`) değiştirilmedi.
     - `ui/index.html`: `explainError(rawMsg, errorCode, context)` güncellendi; Video sekmesinde Gemini `429` hatası artık *"görsel üretim kotası / Cloudflare"* yerine ***"video üretim kotası (Gemini Omni 1.2 Flash) / LTX-Video, LTX-2.3, Wan 2.2 veya Çevrimdışı Hareket Motoru"*** mesajını gösteriyor.
+
+15. **2027-01-01 — Ses Stüdyosu Evrensel Hız, Süre, Şiddet, Dinamik & Fade Kontrolleri:**
+    - `audio_engine.py`: `_openai_tts_fallback(..., speed=1.0)` eklendi (OpenAI `gpt-4o-mini-tts` & `tts-1` doğal `speed` desteği).
+    - `audio_studio.py` + `main.py` + `ui/index.html` + `ui/audio_studio.js`: `_build_atempo_filters`, `_parse_pitch_hz`, `_shape_audio_output` ve `_shape_video_audio_inplace` eklendi. Tüm TTS motorlarında konuşma hızı (`0.50×–2.00×` + 5 preset), `-15Hz..+15Hz` ton ve `Oto / 1–120s` hedef süre sığdırma; Müzikte `3–180s` ve SFX'te `0.5–30s` özel süre (yerel SFX `4s/5s/12s` kırpmaları kaldırıldı, `ui_click` `apad`/`atrim` ile süreye oturtuldu); ortak `10–200%` (dB göstergeli + `alimiter`) ses şiddeti, `Yumuşak / Dengeli / Güçlü` dinamik ve `0.0–3.0s` giriş/çıkış yumuşatma eklendi.
+
+16. **2027-01-01 — 4 Adımlı İnteraktif Cloudflare Kişisel Kota Kurulum Sihirbazı:**
+    - `generators.py`: `extract_cloudflare_account_id()` (32 karakter hex / tam panel URL'si ayıklama) ve `verify_cloudflare_direct_credentials()` (token verify + `0-Neuron` `/ai/models/search?per_page=1` Workers AI izin kontrolü) eklendi; `test_provider_connection("cloudflare")` doğrudan modda bu fonksiyonu kullanıyor.
+    - `main.py`: `_get_cloudflare_mode()` (`get_status()` içinde `cloudflare_mode` & `cloudflare_personal`), güvenilir HTTPS alan adı listeli `open_external_url()` ve `connect_cloudflare_wizard()` köprüleri eklendi.
+    - `ui/cf_wizard.js` + `ui/index.html` + `ui/pro_studio.js`: 1–50 kullanıcı ortak havuz simülatörlü 4 adımlı `#cf-wizard-modal`, başlık altı kapatılabilir `#shared-pool-banner`, açılış `#welcome-modal` CTA, Ayarlar `#cf-wizard-settings-card` + Cloudflare kart linki, `CF ORTAK` / `CF KİŞİSEL` üst bar göstergesi ve fotoğraf `CF_NEURONS_LIMIT` / `HTTP_429` hata kartı butonu eklendi (`572 / 572` tekil DOM ID, **`12 / 12`** test geçti).
 - **Canlı Cloudflare Worker (`studio01-free-proxy.yagizbek-ai.workers.dev/health`):** `daily_limit: null`, `enhance_limit: null`, `daily_neurons_limit: 10000`, `limit_mode: "cloudflare_free_max"`.
 
 ---
@@ -277,7 +286,7 @@ flowchart LR
 
 Yeni bir sohbet açtığında şu mesajı yapıştırman yeterli:
 
-> `c:\Users\umity\OneDrive\Desktop\AI-Studio\docs\STUDIO-01_HANDOFF.md` dosyasını oku. STUDIO-01 projemize kaldığımız yerden devam edeceğiz. Önce bu dosyadaki tasarım kurallarını, mimariyi ve mevcut durumu özetle; ardından sıradaki isteğime geçelim. (GitHub'a yalnızca ben istediğimde push et.)
+> `c:\Users\umity\OneDrive\Desktop\AI-Studio\docs\STUDIO-01_HANDOFF.md` dosyasını oku. Prometheus (STUDIO-01) projemize kaldığımız yerden devam edeceğiz. Önce bu dosyadaki tasarım kurallarını, mimariyi ve mevcut durumu özetle; ardından sıradaki isteğime geçelim. (GitHub'a yalnızca ben istediğimde push et.)
 
 ---
 

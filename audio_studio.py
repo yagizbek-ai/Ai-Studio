@@ -316,6 +316,215 @@ def _transcode_to_mp3(src: Path, dst: Path, bitrate: str = "192k") -> Path:
     return dst
 
 
+def _build_atempo_filters(factor: float) -> list[str]:
+    f = max(0.5, min(2.5, float(factor or 1.0)))
+    if abs(f - 1.0) < 0.01:
+        return []
+    stages: list[str] = []
+    rem = f
+    while rem > 2.0:
+        stages.append("atempo=2.0")
+        rem /= 2.0
+    while rem < 0.5:
+        stages.append("atempo=0.5")
+        rem /= 0.5
+    if abs(rem - 1.0) >= 0.005:
+        stages.append(f"atempo={rem:.4f}")
+    return stages
+
+
+def _parse_pitch_hz(pitch: str) -> int:
+    raw = str(pitch or "+0Hz").strip()
+    m = re.match(r"^([+-]?)(\d{1,3})\s*(?:hz)?$", raw, flags=re.IGNORECASE)
+    if not m:
+        return 0
+    sign = -1 if m.group(1) == "-" else 1
+    return max(-15, min(15, sign * int(m.group(2))))
+
+
+def _shape_audio_output(
+    path: Path,
+    *,
+    speed: float = 1.0,
+    volume_pct: int = 100,
+    intensity: str = "normal",
+    target_duration: float = 0.0,
+    fit_mode: str = "auto",
+    fade_in: float = 0.0,
+    fade_out: float = 0.0,
+    pitch_hz: int = 0,
+    bitrate: str = "192k",
+) -> Path:
+    """Apply speed, pitch, target duration fitting, loudness/dynamics, and fades in-place."""
+    sp = max(0.5, min(2.0, float(speed or 1.0)))
+    vol = max(10, min(200, int(round(float(100 if volume_pct is None else volume_pct)))))
+    inten = str(intensity or "normal").strip().lower()
+    if inten not in {"soft", "normal", "strong"}:
+        inten = "normal"
+    tdur = max(0.0, min(180.0, float(target_duration or 0.0)))
+    fi = max(0.0, min(5.0, float(fade_in or 0.0)))
+    fo = max(0.0, min(5.0, float(fade_out or 0.0)))
+    phz = max(-15, min(15, int(pitch_hz or 0)))
+
+    src_dur = float(probe_media_info(path).get("duration") or 0.0)
+    if (
+        abs(sp - 1.0) < 0.01
+        and vol == 100
+        and inten == "normal"
+        and fi <= 0.01
+        and fo <= 0.01
+        and phz == 0
+        and (tdur <= 0.0 or (src_dur > 0 and abs(src_dur - tdur) <= 0.25))
+    ):
+        return path
+
+    filters: list[str] = ["aresample=44100", "aformat=channel_layouts=stereo"]
+    input_args: list[str] = []
+
+    if phz != 0:
+        k = max(0.82, min(1.22, 1.0 + phz * 0.012))
+        filters.extend([f"asetrate={int(round(44100 * k))}", "aresample=44100"])
+        total_speed = sp / k
+    else:
+        total_speed = sp
+
+    final_dur = (src_dur / sp) if (src_dur > 0 and sp > 0) else src_dur
+    if tdur > 0.0 and fit_mode == "tts_fit" and src_dur > 0.0:
+        eff_dur = src_dur / sp
+        fit_ratio = max(0.65, min(1.75, eff_dur / tdur))
+        total_speed *= fit_ratio
+        filters.extend(_build_atempo_filters(total_speed))
+        filters.append(f"apad=whole_dur={tdur:.2f}")
+        filters.append(f"atrim=0:{tdur:.2f}")
+        final_dur = tdur
+    else:
+        filters.extend(_build_atempo_filters(total_speed))
+        if tdur > 0.0 and fit_mode == "loop_trim" and src_dur > 0.0:
+            if final_dur < tdur - 0.25:
+                input_args = ["-stream_loop", "-1"]
+            filters.append(f"atrim=0:{tdur:.2f}")
+            final_dur = tdur
+
+    if inten == "soft":
+        filters.append("lowpass=f=9500")
+        filters.append("acompressor=threshold=-20dB:ratio=2:attack=15:release=120")
+    elif inten == "strong":
+        filters.append("acompressor=threshold=-16dB:ratio=3.2:attack=5:release=60:makeup=2")
+        filters.append("bass=g=2.5:f=110")
+        filters.append("treble=g=2.0:f=4200")
+
+    gain = vol / 100.0
+    if abs(gain - 1.0) >= 0.01:
+        filters.append(f"volume={gain:.3f}")
+    if gain > 1.0 or inten == "strong":
+        filters.append("alimiter=limit=0.95:attack=5:release=50")
+
+    if fi > 0.01 and (final_dur <= 0 or fi < final_dur):
+        safe_fi = min(fi, max(0.05, final_dur * 0.45)) if final_dur > 0 else fi
+        filters.append(f"afade=t=in:st=0:d={safe_fi:.2f}")
+    if fo > 0.01 and final_dur > 0.1:
+        safe_fo = min(fo, max(0.05, final_dur * 0.45))
+        fo_start = max(0.0, final_dur - safe_fo)
+        filters.append(f"afade=t=out:st={fo_start:.2f}:d={safe_fo:.2f}")
+
+    ffmpeg_exe = _get_ffmpeg_exe()
+    tmp_out = path.parent / f"_sh_{uuid.uuid4().hex[:6]}.mp3"
+    try:
+        cmd = [
+            ffmpeg_exe,
+            "-y",
+            *input_args,
+            "-i",
+            str(path),
+            "-vn",
+            "-af",
+            ",".join(filters),
+            "-ar",
+            "44100",
+            "-ac",
+            "2",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            bitrate,
+            str(tmp_out),
+        ]
+        proc = subprocess.run(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            timeout=120,
+            creationflags=_subprocess_flags(),
+        )
+        if proc.returncode != 0 or not tmp_out.is_file() or tmp_out.stat().st_size < 256:
+            err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-240:]
+            raise APIError(f"Ses şekillendirme hatası: {err_txt}", code="FFMPEG_FAILED")
+        tmp_out.replace(path)
+    finally:
+        tmp_out.unlink(missing_ok=True)
+    return path
+
+
+def _shape_video_audio_inplace(
+    vid_path: Path,
+    *,
+    volume_pct: int = 100,
+    intensity: str = "normal",
+) -> Path:
+    vol = max(10, min(200, int(round(float(100 if volume_pct is None else volume_pct)))))
+    inten = str(intensity or "normal").strip().lower()
+    if inten not in {"soft", "normal", "strong"}:
+        inten = "normal"
+    if vol == 100 and inten == "normal":
+        return vid_path
+
+    filters: list[str] = []
+    if inten == "soft":
+        filters.extend(["lowpass=f=9500", "acompressor=threshold=-20dB:ratio=2:attack=15:release=120"])
+    elif inten == "strong":
+        filters.extend([
+            "acompressor=threshold=-16dB:ratio=3.2:attack=5:release=60:makeup=2",
+            "bass=g=2.5:f=110",
+            "treble=g=2.0:f=4200",
+        ])
+    gain = vol / 100.0
+    if abs(gain - 1.0) >= 0.01:
+        filters.append(f"volume={gain:.3f}")
+    if gain > 1.0 or inten == "strong":
+        filters.append("alimiter=limit=0.95:attack=5:release=50")
+
+    ffmpeg_exe = _get_ffmpeg_exe()
+    tmp_vid = vid_path.parent / f"_shv_{uuid.uuid4().hex[:6]}.mp4"
+    try:
+        cmd = [
+            ffmpeg_exe,
+            "-y",
+            "-i",
+            str(vid_path),
+            "-c:v",
+            "copy",
+            "-af",
+            ",".join(filters),
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            str(tmp_vid),
+        ]
+        proc = subprocess.run(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            timeout=120,
+            creationflags=_subprocess_flags(),
+        )
+        if proc.returncode == 0 and tmp_vid.is_file() and tmp_vid.stat().st_size > 1024:
+            tmp_vid.replace(vid_path)
+    finally:
+        tmp_vid.unlink(missing_ok=True)
+    return vid_path
+
+
 def _build_audio_result(
     out_path: Path,
     engine_id: str,
@@ -325,11 +534,17 @@ def _build_audio_result(
     notice: str = "",
     lyrics_plan: str = "",
     duration_override: float = 0.0,
+    speed: float = 1.0,
+    volume_pct: int = 100,
+    intensity: str = "normal",
 ) -> dict[str, Any]:
     info = probe_media_info(out_path)
     dur = round(float(duration_override or info.get("duration") or 0.0), 2)
     size_kb = round(out_path.stat().st_size / 1024, 1)
     wf = _generate_waveform_png(out_path)
+    safe_int = str(intensity or "normal").strip().lower()
+    if safe_int not in {"soft", "normal", "strong"}:
+        safe_int = "normal"
     res: dict[str, Any] = {
         "ok": True,
         "media_type": "audio",
@@ -342,6 +557,9 @@ def _build_audio_result(
         "duration": dur,
         "size_kb": size_kb,
         "waveform_data_url": wf,
+        "speed": round(max(0.5, min(2.0, float(speed or 1.0))), 2),
+        "volume_pct": max(10, min(200, int(round(float(100 if volume_pct is None else volume_pct))))),
+        "intensity": safe_int,
     }
     if notice:
         res["notice"] = notice
@@ -546,6 +764,12 @@ def synthesize_speech(
     style_instruction: str = "",
     ref_audio_path: str = "",
     exaggeration: float = 0.5,
+    speed: float = 1.0,
+    volume_pct: int = 100,
+    intensity: str = "normal",
+    target_duration: float = 0.0,
+    fade_in: float = 0.0,
+    fade_out: float = 0.0,
     vault: Vault | None = None,
 ) -> dict[str, Any]:
     """Synthesize speech using free neural/Cloudflare/HF engines or direct BYOK APIs."""
@@ -561,16 +785,54 @@ def synthesize_speech(
     uid = uuid.uuid4().hex[:6]
     out_path = AUDIO_DIR / f"s01_tts_{engine_id}_{ts}_{uid}.mp3"
 
+    safe_speed = max(0.5, min(2.0, float(speed or 1.0)))
+    pitch_hz = _parse_pitch_hz(pitch)
+    safe_vol = max(10, min(200, int(round(float(100 if volume_pct is None else volume_pct)))))
+    safe_int = str(intensity or "normal").strip().lower()
+    if safe_int not in {"soft", "normal", "strong"}:
+        safe_int = "normal"
+
+    def _edge_rate_and_residual() -> tuple[str, float]:
+        if abs(safe_speed - 1.0) >= 0.01 and str(rate or "").strip() in ("", "+0%", "0%"):
+            native_pct = max(-45, min(50, int(round((safe_speed - 1.0) * 100))))
+            native_mult = 1.0 + native_pct / 100.0
+            return f"{native_pct:+d}%", (safe_speed / native_mult)
+        return rate, 1.0
+
+    def _finalize_tts(final_engine: str, label: str, *, post_speed: float, post_pitch_hz: int, notice: str = "") -> dict[str, Any]:
+        _shape_audio_output(
+            out_path,
+            speed=post_speed,
+            volume_pct=safe_vol,
+            intensity=safe_int,
+            target_duration=target_duration,
+            fit_mode="tts_fit",
+            fade_in=fade_in,
+            fade_out=fade_out,
+            pitch_hz=post_pitch_hz,
+        )
+        return _build_audio_result(
+            out_path,
+            final_engine,
+            label,
+            "tts",
+            notice=notice,
+            duration_override=0.0,
+            speed=safe_speed,
+            volume_pct=safe_vol,
+            intensity=safe_int,
+        )
+
     try:
         if engine_id == "edge_tts":
             safe_voice = voice_id if voice_id and voice_id != "none" else "tr-TR-AhmetNeural"
-            dur = generate_voiceover_mp3(clean, safe_voice, out_path, vault=v, rate=rate, pitch=pitch)
-            return _build_audio_result(
-                out_path,
+            eff_rate, post_speed = _edge_rate_and_residual()
+            generate_voiceover_mp3(clean, safe_voice, out_path, vault=v, rate=eff_rate, pitch=pitch)
+            return _finalize_tts(
                 "edge_tts",
                 f"Edge Neural · {safe_voice}",
-                "tts",
-                duration_override=dur,
+                post_speed=post_speed,
+                post_pitch_hz=0,
             )
 
         if engine_id == "cf_aura":
@@ -622,7 +884,12 @@ def synthesize_speech(
 
             est_neurons = max(50, int(round(len(clean) * 1.37)))
             record_usage("cloudflare", "cf_aura", "tts", neurons=est_neurons)
-            return _build_audio_result(out_path, "cf_aura", f"Cloudflare Aura-1 · {speaker}", "tts")
+            return _finalize_tts(
+                "cf_aura",
+                f"Cloudflare Aura-1 · {speaker}",
+                post_speed=safe_speed,
+                post_pitch_hz=pitch_hz,
+            )
 
         if engine_id == "hf_chatterbox":
             headers = _hf_headers(v)
@@ -652,11 +919,11 @@ def synthesize_speech(
                 finally:
                     tmp_in.unlink(missing_ok=True)
                 record_usage("huggingface", "hf_chatterbox", "tts")
-                return _build_audio_result(
-                    out_path,
+                return _finalize_tts(
                     "hf_chatterbox",
                     "Chatterbox AI" + (" · Klon Ses" if ref_payload else ""),
-                    "tts",
+                    post_speed=safe_speed,
+                    post_pitch_hz=pitch_hz,
                 )
             except (APIError, RateLimitError, requests.RequestException) as exc:
                 if ref_audio_path:
@@ -667,27 +934,27 @@ def synthesize_speech(
                     }
                 # No voice clone requested -> fall back cleanly to unlimited Edge Neural TTS
                 fb_voice = voice_id if voice_id and "Neural" in voice_id else "tr-TR-AhmetNeural"
-                dur = generate_voiceover_mp3(clean, fb_voice, out_path, vault=v, rate=rate, pitch=pitch)
-                return _build_audio_result(
-                    out_path,
+                eff_rate, post_speed = _edge_rate_and_residual()
+                generate_voiceover_mp3(clean, fb_voice, out_path, vault=v, rate=eff_rate, pitch=pitch)
+                return _finalize_tts(
                     "edge_tts",
                     f"Edge Neural · {fb_voice} (Yedek)",
-                    "tts",
+                    post_speed=post_speed,
+                    post_pitch_hz=0,
                     notice=f"Chatterbox ZeroGPU şu an yoğun olduğu için ücretsiz Edge Neural ({fb_voice}) kullanıldı.",
-                    duration_override=dur,
                 )
 
         if engine_id == "openai_tts":
             api_key = v.get_raw_key("openai")
             if not api_key:
                 return {"ok": False, "error": "OpenAI API anahtarı bulunamadı. Ayarlar'dan ekleyin.", "error_code": "KEY_MISSING"}
-            _openai_tts_fallback(clean, voice_id or "onyx", out_path, api_key, instructions=style_instruction)
+            _openai_tts_fallback(clean, voice_id or "onyx", out_path, api_key, instructions=style_instruction, speed=safe_speed)
             record_usage("openai", "openai_tts", "tts")
-            return _build_audio_result(
-                out_path,
+            return _finalize_tts(
                 "openai_tts",
                 f"OpenAI GPT-4o-Mini TTS · {voice_id or 'onyx'}",
-                "tts",
+                post_speed=1.0,
+                post_pitch_hz=pitch_hz,
             )
 
         if engine_id == "gemini_tts":
@@ -729,7 +996,12 @@ def synthesize_speech(
             finally:
                 tmp_g.unlink(missing_ok=True)
             record_usage("gemini", "gemini_tts", "tts")
-            return _build_audio_result(out_path, "gemini_tts", f"Gemini 3.8 Flash TTS · {g_voice}", "tts")
+            return _finalize_tts(
+                "gemini_tts",
+                f"Gemini 3.8 Flash TTS · {g_voice}",
+                post_speed=safe_speed,
+                post_pitch_hz=pitch_hz,
+            )
 
         return {"ok": False, "error": f"Bilinmeyen TTS motoru: {engine_id}"}
     except (APIError, RateLimitError, ValueError, requests.RequestException) as exc:
@@ -745,14 +1017,22 @@ def generate_music(
     prompt: str = "",
     engine_id: str = "local_music",
     ambient_id: str = "cinematic_drone",
-    duration: int = 15,
+    duration: float = 15.0,
     auto_translate: bool = True,
+    volume_pct: int = 100,
+    intensity: str = "normal",
+    fade_in: float = 0.0,
+    fade_out: float = 0.0,
     vault: Vault | None = None,
 ) -> dict[str, Any]:
     """Generate background music / ambient bed via local synth, HF MusicGen, or Gemini Lyria 4."""
     v = vault or Vault()
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
-    dur = max(5, min(120, int(duration or 15)))
+    dur = max(3.0, min(180.0, float(duration or 15.0)))
+    safe_vol = max(10, min(200, int(round(float(100 if volume_pct is None else volume_pct)))))
+    safe_int = str(intensity or "normal").strip().lower()
+    if safe_int not in {"soft", "normal", "strong"}:
+        safe_int = "normal"
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     uid = uuid.uuid4().hex[:6]
     out_path = AUDIO_DIR / f"s01_music_{engine_id}_{ts}_{uid}.mp3"
@@ -767,8 +1047,22 @@ def generate_music(
                 _transcode_to_mp3(tmp_wav, out_path)
             finally:
                 tmp_wav.unlink(missing_ok=True)
+            _shape_audio_output(
+                out_path,
+                volume_pct=safe_vol,
+                intensity=safe_int,
+                fade_in=fade_in,
+                fade_out=fade_out,
+            )
             record_usage("local", "local_music", "music")
-            return _build_audio_result(out_path, "local_music", f"Stüdyo Atmosfer · {safe_amb}", "music")
+            return _build_audio_result(
+                out_path,
+                "local_music",
+                f"Stüdyo Atmosfer · {safe_amb}",
+                "music",
+                volume_pct=safe_vol,
+                intensity=safe_int,
+            )
 
         if not clean_prompt:
             return {"ok": False, "error": "AI müzik üretmek için bir müzik tarifi yazın."}
@@ -799,22 +1093,47 @@ def generate_music(
                     _transcode_to_mp3(tmp_in, out_path)
                 finally:
                     tmp_in.unlink(missing_ok=True)
+                _shape_audio_output(
+                    out_path,
+                    volume_pct=safe_vol,
+                    intensity=safe_int,
+                    target_duration=dur,
+                    fit_mode="loop_trim",
+                    fade_in=fade_in,
+                    fade_out=fade_out,
+                )
                 record_usage("huggingface", "hf_musicgen", "music")
-                return _build_audio_result(out_path, "hf_musicgen", "HuggingFace MusicGen AI", "music")
+                return _build_audio_result(
+                    out_path,
+                    "hf_musicgen",
+                    "HuggingFace MusicGen AI",
+                    "music",
+                    volume_pct=safe_vol,
+                    intensity=safe_int,
+                )
             except (APIError, RateLimitError, requests.RequestException) as exc:
                 safe_amb = ambient_id if ambient_id and ambient_id != "none" else "cinematic_drone"
                 tmp_wav = AUDIO_DIR / f"_mgfb_{uid}.wav"
                 try:
-                    generate_ambient_wav(safe_amb, float(min(dur, 45)), tmp_wav)
+                    generate_ambient_wav(safe_amb, float(dur), tmp_wav)
                     _transcode_to_mp3(tmp_wav, out_path)
                 finally:
                     tmp_wav.unlink(missing_ok=True)
+                _shape_audio_output(
+                    out_path,
+                    volume_pct=safe_vol,
+                    intensity=safe_int,
+                    fade_in=fade_in,
+                    fade_out=fade_out,
+                )
                 return _build_audio_result(
                     out_path,
                     "local_music",
                     f"Stüdyo Atmosfer · {safe_amb} (Yedek)",
                     "music",
                     notice=f"MusicGen şu an yoğun ({exc}). Yerine çevrimdışı '{safe_amb}' parçası üretildi.",
+                    volume_pct=safe_vol,
+                    intensity=safe_int,
                 )
 
         if engine_id == "gemini_lyria4":
@@ -826,7 +1145,7 @@ def generate_music(
                 headers={"x-goog-api-key": api_key, "Content-Type": "application/json", "User-Agent": USER_AGENT},
                 json={
                     "model": "lyria-4",
-                    "input": f"Create a {max(45, dur)}-second track: {eff_prompt}",
+                    "input": f"Create a {max(15, int(round(dur)))}-second track: {eff_prompt}",
                 },
                 timeout=300,
             )
@@ -846,6 +1165,16 @@ def generate_music(
                 _transcode_to_mp3(tmp_ly, out_path, bitrate="256k")
             finally:
                 tmp_ly.unlink(missing_ok=True)
+            _shape_audio_output(
+                out_path,
+                volume_pct=safe_vol,
+                intensity=safe_int,
+                target_duration=dur,
+                fit_mode="loop_trim",
+                fade_in=fade_in,
+                fade_out=fade_out,
+                bitrate="256k",
+            )
             record_usage("gemini", "gemini_lyria4", "music", cost_usd=0.10)
             return _build_audio_result(
                 out_path,
@@ -853,6 +1182,8 @@ def generate_music(
                 "Google Lyria 4 · 48kHz Stereo",
                 "music",
                 lyrics_plan=lyrics_plan,
+                volume_pct=safe_vol,
+                intensity=safe_int,
             )
 
         return {"ok": False, "error": f"Bilinmeyen müzik motoru: {engine_id}"}
@@ -863,9 +1194,9 @@ def generate_music(
 
 def _render_local_sfx_wav(sfx_id: str, dur: float, out_wav: Path) -> None:
     ffmpeg_exe = _get_ffmpeg_exe()
-    safe_dur = max(0.6, min(30.0, float(dur)))
+    safe_dur = max(0.5, min(30.0, float(dur)))
     if sfx_id == "whoosh":
-        d = min(safe_dur, 4.0)
+        d = safe_dur
         flt = (
             f"anoisesrc=d={d:.2f}:c=pink:r=44100:a=0.75,"
             f"bandpass=f=700:width_type=h:w=900,"
@@ -874,50 +1205,63 @@ def _render_local_sfx_wav(sfx_id: str, dur: float, out_wav: Path) -> None:
             f"aformat=channel_layouts=stereo"
         )
     elif sfx_id == "cinematic_boom":
-        d = min(safe_dur, 5.0)
+        d = safe_dur
+        k1 = max(0.35, min(1.8, 3.5 / max(d, 0.8)))
+        k2 = k1 * 0.78
+        fo_d = min(0.5, d * 0.25)
         flt = (
-            f"aevalsrc=0.85*sin(2*PI*(110*exp(-2.6*t)+34)*t)*exp(-1.15*t)"
-            f"+0.28*sin(2*PI*(55*exp(-1.4*t)+28)*t)*exp(-0.9*t):s=44100:d={d:.2f},"
-            f"lowpass=f=240,aformat=channel_layouts=stereo"
+            f"aevalsrc=0.85*sin(2*PI*(110*exp(-2.6*t)+34)*t)*exp(-{k1:.2f}*t)"
+            f"+0.28*sin(2*PI*(55*exp(-1.4*t)+28)*t)*exp(-{k2:.2f}*t):s=44100:d={d:.2f},"
+            f"lowpass=f=240,afade=t=out:st={max(0.05, d-fo_d):.2f}:d={fo_d:.2f},"
+            f"aformat=channel_layouts=stereo"
         )
     elif sfx_id == "riser_tension":
-        d = max(1.5, min(safe_dur, 12.0))
+        d = safe_dur
+        fo_d = min(0.18, d * 0.2)
         flt = (
             f"aevalsrc=0.35*sin(2*PI*(90+280*pow(t/{d:.2f}\\,2))*t)*pow(t/{d:.2f}\\,1.4)"
             f"+0.18*sin(2*PI*(135+420*pow(t/{d:.2f}\\,2))*t)*pow(t/{d:.2f}\\,1.7):s=44100:d={d:.2f},"
-            f"afade=t=out:st={max(0.1, d-0.18):.2f}:d=0.18,aformat=channel_layouts=stereo"
+            f"afade=t=out:st={max(0.05, d-fo_d):.2f}:d={fo_d:.2f},aformat=channel_layouts=stereo"
         )
     elif sfx_id == "ui_click":
         flt = (
             "aevalsrc=0.75*sin(2*PI*(1480-900*t)*t)*exp(-52*t)"
             "+0.4*sin(2*PI*2960*t)*exp(-85*t):s=44100:d=0.45,"
+            f"apad=whole_dur={safe_dur:.2f},atrim=0:{safe_dur:.2f},"
             "aformat=channel_layouts=stereo"
         )
     elif sfx_id == "rain_loop":
+        fi_d = min(0.6, safe_dur * 0.25)
+        fo_d = min(0.8, safe_dur * 0.30)
         flt = (
             f"anoisesrc=d={safe_dur:.2f}:c=pink:r=44100:a=0.45,"
             f"highpass=f=220,lowpass=f=2600,aformat=channel_layouts=stereo,"
-            f"afade=t=in:st=0:d=0.6,afade=t=out:st={max(0.2, safe_dur-0.8):.2f}:d=0.8"
+            f"afade=t=in:st=0:d={fi_d:.2f},afade=t=out:st={max(0.05, safe_dur-fo_d):.2f}:d={fo_d:.2f}"
         )
     elif sfx_id == "fire_crackle":
+        fi_d = min(0.4, safe_dur * 0.25)
+        fo_d = min(0.6, safe_dur * 0.30)
         flt = (
             f"anoisesrc=d={safe_dur:.2f}:c=brown:r=44100:a=0.45,"
             f"bandpass=f=520:width_type=h:w=900,"
             f"tremolo=f=11:d=0.65,aformat=channel_layouts=stereo,"
-            f"afade=t=in:st=0:d=0.4,afade=t=out:st={max(0.2, safe_dur-0.6):.2f}:d=0.6"
+            f"afade=t=in:st=0:d={fi_d:.2f},afade=t=out:st={max(0.05, safe_dur-fo_d):.2f}:d={fo_d:.2f}"
         )
     elif sfx_id == "heartbeat":
+        fo_d = min(0.2, safe_dur * 0.2)
         flt = (
             f"aevalsrc=(0.75*sin(2*PI*56*t)*exp(-18*mod(t\\,1.0))"
             f"+0.55*sin(2*PI*62*t)*exp(-22*mod(t+0.72\\,1.0)))"
-            f":s=44100:d={safe_dur:.2f},lowpass=f=160,aformat=channel_layouts=stereo"
+            f":s=44100:d={safe_dur:.2f},lowpass=f=160,"
+            f"afade=t=out:st={max(0.05, safe_dur-fo_d):.2f}:d={fo_d:.2f},aformat=channel_layouts=stereo"
         )
     else:  # digital_glitch
-        d = min(safe_dur, 4.0)
+        d = safe_dur
+        fo_d = min(0.12, d * 0.25)
         flt = (
             f"aevalsrc=0.42*sin(2*PI*(240+980*floor(mod(t*19\\,5))/4)*t)"
             f"*gte(sin(2*PI*14*t)\\,-0.2):s=44100:d={d:.2f},"
-            f"highpass=f=180,afade=t=out:st={max(0.05, d-0.12):.2f}:d=0.12,"
+            f"highpass=f=180,afade=t=out:st={max(0.05, d-fo_d):.2f}:d={fo_d:.2f},"
             f"aformat=channel_layouts=stereo"
         )
 
@@ -937,16 +1281,25 @@ def generate_sfx(
     prompt: str = "",
     engine_id: str = "local_sfx",
     sfx_id: str = "whoosh",
-    duration: int = 6,
+    duration: float = 6.0,
     source_video_path: str = "",
     auto_translate: bool = True,
+    volume_pct: int = 100,
+    intensity: str = "normal",
+    fade_in: float = 0.0,
+    fade_out: float = 0.0,
     vault: Vault | None = None,
 ) -> dict[str, Any]:
     """Generate SFX audio or AI video-to-audio foley MP4."""
     v = vault or Vault()
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
-    dur = max(2, min(15, int(duration or 6)))
+    dur = max(0.5, min(30.0, float(duration or 6.0)))
+    ai_dur = max(1.0, min(15.0, dur))
+    safe_vol = max(10, min(200, int(round(float(100 if volume_pct is None else volume_pct)))))
+    safe_int = str(intensity or "normal").strip().lower()
+    if safe_int not in {"soft", "normal", "strong"}:
+        safe_int = "normal"
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     uid = uuid.uuid4().hex[:6]
     clean_prompt = (prompt or "").strip()
@@ -966,7 +1319,7 @@ def generate_sfx(
                 parsed = _gradio_call_sse(
                     MMAUDIO_SPACE,
                     "video_to_audio",
-                    [vid_fd, eff_prompt[:300], "music", -1, 25, 4.5, float(dur)],
+                    [vid_fd, eff_prompt[:300], "music", -1, 25, 4.5, float(ai_dur)],
                     headers,
                     timeout=180,
                 )
@@ -978,6 +1331,7 @@ def generate_sfx(
                     raise APIError("MMAudio video foley indirilemedi.", code="HF_SPACE_ERROR")
                 vid_out = VIDEOS_DIR / f"s01_foley_{ts}_{uid}.mp4"
                 vid_out.write_bytes(dl.content)
+                _shape_video_audio_inplace(vid_out, volume_pct=safe_vol, intensity=safe_int)
                 thumb = ensure_video_thumbnail(vid_out)
                 info = probe_media_info(vid_out)
                 record_usage("huggingface", "hf_mmaudio", "foley")
@@ -995,6 +1349,8 @@ def generate_sfx(
                     "height": info.get("height", 0),
                     "size_kb": round(vid_out.stat().st_size / 1024, 1),
                     "thumb_data_url": thumb,
+                    "volume_pct": safe_vol,
+                    "intensity": safe_int,
                 }
 
             # Text-to-Audio SFX
@@ -1003,7 +1359,7 @@ def generate_sfx(
                 parsed = _gradio_call_sse(
                     MMAUDIO_SPACE,
                     "text_to_audio",
-                    [eff_prompt[:300], "", -1, 25, 4.5, float(dur)],
+                    [eff_prompt[:300], "", -1, 25, 4.5, float(ai_dur)],
                     headers,
                     timeout=150,
                 )
@@ -1019,8 +1375,24 @@ def generate_sfx(
                     _transcode_to_mp3(tmp_in, out_path)
                 finally:
                     tmp_in.unlink(missing_ok=True)
+                _shape_audio_output(
+                    out_path,
+                    volume_pct=safe_vol,
+                    intensity=safe_int,
+                    target_duration=dur,
+                    fit_mode="loop_trim",
+                    fade_in=fade_in,
+                    fade_out=fade_out,
+                )
                 record_usage("huggingface", "hf_mmaudio", "sfx")
-                return _build_audio_result(out_path, "hf_mmaudio", "HuggingFace MMAudio AI SFX", "sfx")
+                return _build_audio_result(
+                    out_path,
+                    "hf_mmaudio",
+                    "HuggingFace MMAudio AI SFX",
+                    "sfx",
+                    volume_pct=safe_vol,
+                    intensity=safe_int,
+                )
             except (APIError, RateLimitError, requests.RequestException) as exc:
                 safe_sfx = sfx_id if sfx_id in {p["id"] for p in SFX_PRESETS} else "whoosh"
                 tmp_wav = AUDIO_DIR / f"_mmfb_{uid}.wav"
@@ -1029,12 +1401,21 @@ def generate_sfx(
                     _transcode_to_mp3(tmp_wav, out_path)
                 finally:
                     tmp_wav.unlink(missing_ok=True)
+                _shape_audio_output(
+                    out_path,
+                    volume_pct=safe_vol,
+                    intensity=safe_int,
+                    fade_in=fade_in,
+                    fade_out=fade_out,
+                )
                 return _build_audio_result(
                     out_path,
                     "local_sfx",
                     f"Stüdyo SFX · {safe_sfx} (Yedek)",
                     "sfx",
                     notice=f"MMAudio şu an yoğun ({exc}). Çevrimdışı '{safe_sfx}' efekti üretildi.",
+                    volume_pct=safe_vol,
+                    intensity=safe_int,
                 )
 
         # Offline local SFX
@@ -1046,8 +1427,22 @@ def generate_sfx(
             _transcode_to_mp3(tmp_wav, out_path)
         finally:
             tmp_wav.unlink(missing_ok=True)
+        _shape_audio_output(
+            out_path,
+            volume_pct=safe_vol,
+            intensity=safe_int,
+            fade_in=fade_in,
+            fade_out=fade_out,
+        )
         record_usage("local", "local_sfx", "sfx")
-        return _build_audio_result(out_path, "local_sfx", f"Stüdyo SFX · {safe_sfx}", "sfx")
+        return _build_audio_result(
+            out_path,
+            "local_sfx",
+            f"Stüdyo SFX · {safe_sfx}",
+            "sfx",
+            volume_pct=safe_vol,
+            intensity=safe_int,
+        )
     except (APIError, RateLimitError, ValueError, requests.RequestException) as exc:
         return {"ok": False, "error": str(exc), "error_code": getattr(exc, "code", "AUDIO_FAILED")}
 

@@ -11,8 +11,14 @@
     ambientPresets: [],
     sfxPresets: [],
     sfxId: 'whoosh',
+    ttsSpeed: 1.0,
+    ttsTargetDur: 0,
     musicDuration: 15,
     sfxDuration: 6,
+    volumePct: 100,
+    intensity: 'normal',
+    fadeIn: 0,
+    fadeOut: 0,
     currentAudio: null,
     cloneRef: null,
     foleyVideo: null,
@@ -174,11 +180,91 @@
     const cloneWrap = $('audio-clone-wrap');
     const voiceWrap = $('audio-tts-voice-wrap');
 
-    if (rateWrap) rateWrap.classList.toggle('hidden', eng !== 'edge_tts');
+    // Speed, pitch, and target length now work across all TTS engines
+    if (rateWrap) rateWrap.classList.remove('hidden');
     if (styleWrap) styleWrap.classList.toggle('hidden', eng !== 'openai_tts' && eng !== 'gemini_tts');
     if (cloneWrap) cloneWrap.classList.toggle('hidden', eng !== 'hf_chatterbox');
     if (voiceWrap) voiceWrap.classList.toggle('hidden', eng === 'hf_chatterbox');
     if ($('audio-telemetry-engine')) $('audio-telemetry-engine').textContent = eng;
+  }
+
+  function formatVolumeBadge(vol) {
+    const v = Math.max(10, Math.min(200, Math.round(Number(vol) || 100)));
+    const db = 20 * Math.log10(v / 100);
+    const dbTxt = Math.abs(db) < 0.05 ? '0.0 dB' : `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`;
+    return `${v}% · ${dbTxt}`;
+  }
+
+  function syncSpeedUI(val) {
+    const sp = Math.max(0.5, Math.min(2.0, Number(val) || 1.0));
+    aState.ttsSpeed = sp;
+    if ($('audio-tts-speed')) $('audio-tts-speed').value = sp.toFixed(2);
+    if ($('audio-tts-speed-val')) $('audio-tts-speed-val').textContent = `${sp.toFixed(2)}×`;
+    const grp = $('audio-tts-speed-group');
+    if (grp) {
+      grp.querySelectorAll('button[data-tspeed]').forEach((b) => {
+        b.classList.toggle('active', Math.abs(Number(b.dataset.tspeed) - sp) < 0.015);
+      });
+    }
+  }
+
+  function syncTargetDurUI(val) {
+    const td = Math.max(0, Math.min(120, Math.round(Number(val) || 0)));
+    aState.ttsTargetDur = td;
+    if ($('audio-tts-target-dur')) $('audio-tts-target-dur').value = String(td);
+    if ($('audio-tts-target-dur-val')) {
+      $('audio-tts-target-dur-val').textContent = td > 0 ? `${td}s` : tr('audioStudio.autoDur', 'Oto');
+    }
+  }
+
+  function syncMusicDurUI(val) {
+    const d = Math.max(3, Math.min(180, Math.round(Number(val) || 15)));
+    aState.musicDuration = d;
+    if ($('audio-music-dur-slider')) $('audio-music-dur-slider').value = String(d);
+    if ($('audio-music-dur-val')) $('audio-music-dur-val').textContent = `${d}s`;
+    const grp = $('audio-music-dur-group');
+    if (grp) {
+      grp.querySelectorAll('button[data-mdur]').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.mdur) === d);
+      });
+    }
+  }
+
+  function syncSfxDurUI(val) {
+    const d = Math.max(0.5, Math.min(30, Number(val) || 6));
+    aState.sfxDuration = d;
+    if ($('audio-sfx-dur-slider')) $('audio-sfx-dur-slider').value = String(d);
+    if ($('audio-sfx-dur-val')) $('audio-sfx-dur-val').textContent = `${d.toFixed(1)}s`;
+    const grp = $('audio-sfx-dur-group');
+    if (grp) {
+      grp.querySelectorAll('button[data-sdur]').forEach((b) => {
+        b.classList.toggle('active', Math.abs(Number(b.dataset.sdur) - d) < 0.05);
+      });
+    }
+  }
+
+  function syncVolumeUI(val) {
+    const vol = Math.max(10, Math.min(200, Math.round(Number(val) || 100)));
+    aState.volumePct = vol;
+    if ($('audio-out-volume')) $('audio-out-volume').value = String(vol);
+    if ($('audio-out-volume-val')) $('audio-out-volume-val').textContent = formatVolumeBadge(vol);
+    const grp = $('audio-vol-group');
+    if (grp) {
+      grp.querySelectorAll('button[data-avol]').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.avol) === vol);
+      });
+    }
+  }
+
+  function syncIntensityUI(val) {
+    const inten = ['soft', 'normal', 'strong'].includes(val) ? val : 'normal';
+    aState.intensity = inten;
+    const grp = $('audio-intensity-group');
+    if (grp) {
+      grp.querySelectorAll('button[data-aint]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.aint === inten);
+      });
+    }
   }
 
   function syncMusicEngineUI() {
@@ -230,6 +316,8 @@
     });
     const genWrap = $('audio-generate-wrap');
     if (genWrap) genWrap.classList.toggle('hidden', aState.mode === 'tools');
+    const shapeWrap = $('audio-output-shaping-wrap');
+    if (shapeWrap) shapeWrap.classList.toggle('hidden', aState.mode === 'tools');
 
     const lbl = $('btn-audio-generate-label');
     if (lbl) {
@@ -287,6 +375,12 @@
       const parts = [];
       if (item.model_label) parts.push(item.model_label);
       if (item.duration) parts.push(`${item.duration}s`);
+      if (item.speed && Math.abs(Number(item.speed) - 1) >= 0.01) parts.push(`${Number(item.speed).toFixed(2)}×`);
+      if (item.volume_pct && Number(item.volume_pct) !== 100) parts.push(`${item.volume_pct}%`);
+      if (item.intensity && item.intensity !== 'normal') {
+        const key = item.intensity === 'strong' ? 'audioStudio.intStrong' : 'audioStudio.intSoft';
+        parts.push(tr(key, item.intensity));
+      }
       if (item.size_kb) parts.push(`${item.size_kb} KB`);
       meta.textContent = parts.join(' · ');
     }
@@ -417,7 +511,6 @@
       }
       const eng = $('audio-tts-engine').value;
       const voice = $('audio-tts-voice').value;
-      const rateNum = Number($('audio-tts-rate') ? $('audio-tts-rate').value : 0);
       const pitchNum = Number($('audio-tts-pitch') ? $('audio-tts-pitch').value : 0);
       const style = ($('audio-tts-style') ? $('audio-tts-style').value : '').trim();
       const exag = Number($('audio-clone-exag') ? $('audio-clone-exag').value : 0.5);
@@ -429,11 +522,17 @@
           text,
           eng,
           voice,
-          `${rateNum >= 0 ? '+' : ''}${rateNum}%`,
+          '+0%',
           `${pitchNum >= 0 ? '+' : ''}${pitchNum}Hz`,
           style,
           refPath,
-          exag
+          exag,
+          aState.ttsSpeed,
+          aState.volumePct,
+          aState.intensity,
+          aState.ttsTargetDur,
+          aState.fadeIn,
+          aState.fadeOut
         );
         if (!res || !res.ok) {
           setError((res && res.error) || 'Seslendirme başarısız.');
@@ -467,7 +566,17 @@
       }
       startLoading(tr('audioStudio.loadingMusic', 'MÜZİK ÜRETİLİYOR...'));
       try {
-        const res = await bridge.generate_music(prompt, eng, amb, aState.musicDuration, true);
+        const res = await bridge.generate_music(
+          prompt,
+          eng,
+          amb,
+          aState.musicDuration,
+          true,
+          aState.volumePct,
+          aState.intensity,
+          aState.fadeIn,
+          aState.fadeOut
+        );
         if (!res || !res.ok) {
           setError((res && res.error) || 'Müzik üretilemedi.');
           setStageMode(aState.currentAudio ? 'result' : 'empty');
@@ -499,7 +608,18 @@
           : tr('audioStudio.loadingSfx', 'SES EFEKTİ ÜRETİLİYOR...')
       );
       try {
-        const res = await bridge.generate_sfx(prompt, eng, aState.sfxId, aState.sfxDuration, foleyPath, true);
+        const res = await bridge.generate_sfx(
+          prompt,
+          eng,
+          aState.sfxId,
+          aState.sfxDuration,
+          foleyPath,
+          true,
+          aState.volumePct,
+          aState.intensity,
+          aState.fadeIn,
+          aState.fadeOut
+        );
         if (!res || !res.ok) {
           setError((res && res.error) || 'SFX üretilemedi.');
           setStageMode(aState.currentAudio ? 'result' : 'empty');
@@ -637,16 +757,44 @@
     on('audio-music-engine', 'change', syncMusicEngineUI);
     on('audio-sfx-engine', 'change', syncSfxEngineUI);
 
-    on('audio-tts-rate', 'input', (ev) => {
-      const v = Number(ev.target.value || 0);
-      if ($('audio-tts-rate-val')) $('audio-tts-rate-val').textContent = `${v >= 0 ? '+' : ''}${v}%`;
-    });
+    on('audio-tts-speed', 'input', (ev) => syncSpeedUI(ev.target.value));
+    const speedGrp = $('audio-tts-speed-group');
+    if (speedGrp) {
+      speedGrp.querySelectorAll('button[data-tspeed]').forEach((b) => {
+        b.addEventListener('click', () => syncSpeedUI(b.dataset.tspeed));
+      });
+    }
+    on('audio-tts-target-dur', 'input', (ev) => syncTargetDurUI(ev.target.value));
     on('audio-tts-pitch', 'input', (ev) => {
       const v = Number(ev.target.value || 0);
       if ($('audio-tts-pitch-val')) $('audio-tts-pitch-val').textContent = `${v >= 0 ? '+' : ''}${v}Hz`;
     });
     on('audio-clone-exag', 'input', (ev) => {
       if ($('audio-clone-exag-val')) $('audio-clone-exag-val').textContent = Number(ev.target.value || 0.5).toFixed(2);
+    });
+
+    on('audio-out-volume', 'input', (ev) => syncVolumeUI(ev.target.value));
+    const volGrp = $('audio-vol-group');
+    if (volGrp) {
+      volGrp.querySelectorAll('button[data-avol]').forEach((b) => {
+        b.addEventListener('click', () => syncVolumeUI(b.dataset.avol));
+      });
+    }
+    const intGrp = $('audio-intensity-group');
+    if (intGrp) {
+      intGrp.querySelectorAll('button[data-aint]').forEach((b) => {
+        b.addEventListener('click', () => syncIntensityUI(b.dataset.aint));
+      });
+    }
+    on('audio-fade-in', 'input', (ev) => {
+      const v = Math.max(0, Math.min(3, Number(ev.target.value) || 0));
+      aState.fadeIn = v;
+      if ($('audio-fade-in-val')) $('audio-fade-in-val').textContent = `${v.toFixed(1)}s`;
+    });
+    on('audio-fade-out', 'input', (ev) => {
+      const v = Math.max(0, Math.min(3, Number(ev.target.value) || 0));
+      aState.fadeOut = v;
+      if ($('audio-fade-out-val')) $('audio-fade-out-val').textContent = `${v.toFixed(1)}s`;
     });
 
     on('btn-audio-clone-upload', 'click', async () => {
@@ -668,21 +816,17 @@
     const musicDurGrp = $('audio-music-dur-group');
     if (musicDurGrp) {
       musicDurGrp.querySelectorAll('button[data-mdur]').forEach((b) => {
-        b.addEventListener('click', () => {
-          aState.musicDuration = Number(b.dataset.mdur) || 15;
-          musicDurGrp.querySelectorAll('button[data-mdur]').forEach((x) => x.classList.toggle('active', x === b));
-        });
+        b.addEventListener('click', () => syncMusicDurUI(b.dataset.mdur));
       });
     }
+    on('audio-music-dur-slider', 'input', (ev) => syncMusicDurUI(ev.target.value));
     const sfxDurGrp = $('audio-sfx-dur-group');
     if (sfxDurGrp) {
       sfxDurGrp.querySelectorAll('button[data-sdur]').forEach((b) => {
-        b.addEventListener('click', () => {
-          aState.sfxDuration = Number(b.dataset.sdur) || 6;
-          sfxDurGrp.querySelectorAll('button[data-sdur]').forEach((x) => x.classList.toggle('active', x === b));
-        });
+        b.addEventListener('click', () => syncSfxDurUI(b.dataset.sdur));
       });
     }
+    on('audio-sfx-dur-slider', 'input', (ev) => syncSfxDurUI(ev.target.value));
 
     on('btn-audio-foley-current', 'click', () => {
       const ctx = S();
@@ -868,6 +1012,7 @@
     },
     onLanguageChange() {
       setMode(aState.mode);
+      syncTargetDurUI(aState.ttsTargetDur);
       syncToolSourceLabel();
       refreshLibrary();
     },

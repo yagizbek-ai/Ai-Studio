@@ -7,9 +7,11 @@ import os
 import subprocess
 import sys
 import uuid
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import webview
 
@@ -39,17 +41,20 @@ from characters import (
     save_character as _save_character,
 )
 from generators import (
+    DEFAULT_CF_PROXY_URL,
     IMAGES_DIR,
     OUTPUTS_DIR,
     _detect_image_format,
     _slugify,
     apply_image_adjustments as _apply_image_adjustments,
     enhance_prompt as _enhance_prompt,
+    extract_cloudflare_account_id,
     generate_image as _generate_image,
     get_models as _get_models,
     get_platforms as _get_platforms,
     get_styles as _get_styles,
     test_provider_connection,
+    verify_cloudflare_direct_credentials,
 )
 from media_server import LocalMediaServer
 from photo_tools import (
@@ -103,6 +108,15 @@ BASE_DIR = Path(__file__).resolve().parent
 UI_FILE = BASE_DIR / "ui" / "index.html"
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov"}
+_SAFE_EXTERNAL_HOSTS = {
+    "dash.cloudflare.com",
+    "developers.cloudflare.com",
+    "aistudio.google.com",
+    "platform.openai.com",
+    "huggingface.co",
+    "github.com",
+    "app.klingai.com",
+}
 
 
 class StudioAPI:
@@ -358,15 +372,96 @@ class StudioAPI:
     ) -> dict[str, Any]:
         return _apply_image_adjustments(path_str, brightness, contrast, saturation, warmth)
 
+    def _get_cloudflare_mode(self) -> str:
+        raw = (self._vault.get_raw_key("cloudflare") or "").strip()
+        if not raw or raw.rstrip("/").lower() == DEFAULT_CF_PROXY_URL.rstrip("/").lower():
+            return "shared_pool"
+        if raw.lower().startswith(("https://", "http://")):
+            return "personal_proxy"
+        return "personal_direct"
+
     def get_status(self) -> dict[str, Any]:
         masked = self._vault.list_masked_keys()
         configured_count = sum(1 for item in masked.values() if item["configured"])
+        cf_mode = self._get_cloudflare_mode()
         return {
             "app_name": "Prometheus",
             "version": "0.1.0",
             "vault": self._vault.get_backend_info(),
             "configured_count": configured_count,
             "outputs_dir": str(IMAGES_DIR),
+            "cloudflare_mode": cf_mode,
+            "cloudflare_personal": cf_mode != "shared_pool",
+        }
+
+    def open_external_url(self, url: str) -> dict[str, Any]:
+        clean_url = (url or "").strip()
+        parsed = urlparse(clean_url)
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or host not in _SAFE_EXTERNAL_HOSTS:
+            return {"ok": False, "error": "Yalnızca güvenilir resmi bağlantılar açılabilir."}
+        try:
+            webbrowser.open(clean_url, new=2)
+            return {"ok": True, "url": clean_url}
+        except Exception as exc:
+            return {"ok": False, "error": f"Tarayıcı açılamadı: {exc}"}
+
+    def connect_cloudflare_wizard(self, account_id: str, api_token: str) -> dict[str, Any]:
+        """Validate, verify Workers AI permissions, and save a user's personal Cloudflare account."""
+        clean_acct = extract_cloudflare_account_id(account_id or "")
+        if not clean_acct:
+            return {
+                "ok": False,
+                "error_code": "ACCOUNT_FORMAT",
+                "error": "Geçerli bir 32 karakterlik Cloudflare Account ID girin (veya Cloudflare panel URL'sini yapıştırın).",
+            }
+        clean_tok = (api_token or "").strip()
+        if (
+            len(clean_tok) < 20
+            or any(ch.isspace() for ch in clean_tok)
+            or clean_tok.lower().startswith(("http://", "https://"))
+        ):
+            return {
+                "ok": False,
+                "error_code": "TOKEN_FORMAT",
+                "error": "Geçerli bir Cloudflare API Token girin (boşluksuz, en az 20 karakter).",
+            }
+        try:
+            check = verify_cloudflare_direct_credentials(clean_acct, clean_tok)
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error_code": "NETWORK_ERROR",
+                "error": f"Cloudflare'e bağlanılamadı: {exc}",
+            }
+        if not check.get("ok"):
+            return {
+                "ok": False,
+                "error_code": str(check.get("error_code") or "VERIFY_FAILED"),
+                "error": str(check.get("message") or "Cloudflare doğrulaması başarısız."),
+                "token_ok": bool(check.get("token_ok")),
+                "ai_ok": bool(check.get("ai_ok")),
+            }
+
+        save_res = self._vault.set_key("cloudflare", f"{clean_acct}:{clean_tok}")
+        if not save_res.get("ok"):
+            return {
+                "ok": False,
+                "error_code": "VAULT_ERROR",
+                "error": str(save_res.get("error") or "Anahtar yerel kasaya kaydedilemedi."),
+            }
+
+        return {
+            "ok": True,
+            "account_id_masked": f"{clean_acct[:4]}••••{clean_acct[-4:]}",
+            "message": str(check.get("message") or ""),
+            "token_ok": True,
+            "ai_ok": True,
+            "keys": self._vault.list_masked_keys(),
+            "models": _get_models(self._vault),
+            "video_models": _get_video_models(self._vault),
+            "audio_engines": _get_audio_engines(self._vault),
+            "status": self.get_status(),
         }
 
     def get_models(self) -> list[dict[str, Any]]:
@@ -1053,6 +1148,12 @@ class StudioAPI:
         style_instruction: str = "",
         ref_audio_path: str = "",
         exaggeration: float = 0.5,
+        speed: float = 1.0,
+        volume_pct: int = 100,
+        intensity: str = "normal",
+        target_duration: float = 0.0,
+        fade_in: float = 0.0,
+        fade_out: float = 0.0,
     ) -> dict[str, Any]:
         res = _synthesize_speech(
             text=text,
@@ -1063,6 +1164,12 @@ class StudioAPI:
             style_instruction=style_instruction,
             ref_audio_path=ref_audio_path,
             exaggeration=exaggeration,
+            speed=speed,
+            volume_pct=volume_pct,
+            intensity=intensity,
+            target_duration=target_duration,
+            fade_in=fade_in,
+            fade_out=fade_out,
             vault=self._vault,
         )
         if res.get("ok") and res.get("abs_path"):
@@ -1074,8 +1181,12 @@ class StudioAPI:
         prompt: str = "",
         engine_id: str = "local_music",
         ambient_id: str = "cinematic_drone",
-        duration: int = 15,
+        duration: float = 15.0,
         auto_translate: bool = True,
+        volume_pct: int = 100,
+        intensity: str = "normal",
+        fade_in: float = 0.0,
+        fade_out: float = 0.0,
     ) -> dict[str, Any]:
         res = _generate_music(
             prompt=prompt,
@@ -1083,6 +1194,10 @@ class StudioAPI:
             ambient_id=ambient_id,
             duration=duration,
             auto_translate=auto_translate,
+            volume_pct=volume_pct,
+            intensity=intensity,
+            fade_in=fade_in,
+            fade_out=fade_out,
             vault=self._vault,
         )
         if res.get("ok") and res.get("abs_path"):
@@ -1094,9 +1209,13 @@ class StudioAPI:
         prompt: str = "",
         engine_id: str = "local_sfx",
         sfx_id: str = "whoosh",
-        duration: int = 6,
+        duration: float = 6.0,
         source_video_path: str = "",
         auto_translate: bool = True,
+        volume_pct: int = 100,
+        intensity: str = "normal",
+        fade_in: float = 0.0,
+        fade_out: float = 0.0,
     ) -> dict[str, Any]:
         res = _generate_sfx(
             prompt=prompt,
@@ -1105,6 +1224,10 @@ class StudioAPI:
             duration=duration,
             source_video_path=source_video_path,
             auto_translate=auto_translate,
+            volume_pct=volume_pct,
+            intensity=intensity,
+            fade_in=fade_in,
+            fade_out=fade_out,
             vault=self._vault,
         )
         if res.get("ok") and res.get("abs_path"):

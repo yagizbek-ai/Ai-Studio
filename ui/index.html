@@ -314,11 +314,13 @@
       width: auto;
     }
     dialog#lightbox::backdrop,
-    dialog#welcome-modal::backdrop {
+    dialog#welcome-modal::backdrop,
+    dialog#cf-wizard-modal::backdrop {
       background: rgba(0, 0, 0, 0.82);
     }
 
-    dialog#welcome-modal {
+    dialog#welcome-modal,
+    dialog#cf-wizard-modal {
       padding: 0;
       border: 1px solid #262626;
       border-top: 2px solid var(--accent);
@@ -326,6 +328,9 @@
       color: #F3F3F3;
       max-width: min(92vw, 560px);
       width: 100%;
+    }
+    dialog#cf-wizard-modal {
+      max-width: min(94vw, 660px);
     }
 
     @keyframes pulse-bar {
@@ -625,6 +630,18 @@
       </div>
     </div>
   </header>
+
+  <!-- NON-INTRUSIVE SHARED CLOUDFLARE POOL BANNER (auto-hides when personal account is linked) -->
+  <div id="shared-pool-banner" class="hidden shrink-0 border-b border-accent/40 bg-panel px-4 py-1.5 items-center justify-between gap-3 font-mono text-[10px]">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span class="bg-accent text-[#111111] font-semibold uppercase tracking-[0.1em] px-1.5 py-0.5 text-[9px] shrink-0" data-i18n="cfWiz.bannerTag">ORTAK HAVUZ</span>
+      <span class="text-ink/90 truncate" data-i18n="cfWiz.bannerText">Ortak Cloudflare havuzundasınız (30 kişi kullanırsa günlük 10.000 Neurons hızla biter). 2 dakikada ücretsiz kendi kotanızı bağlayın.</span>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <button type="button" id="btn-banner-cf-wizard" data-i18n="cfWiz.bannerBtn" class="border border-accent/60 bg-accent/15 hover:bg-accent hover:text-[#111111] text-accent px-2.5 py-1 text-[9px] uppercase tracking-wider cursor-pointer transition-colors">✦ Adım Adım Kişisel Kota Kur (2 dk)</button>
+      <button type="button" id="btn-banner-cf-close" aria-label="Kapat" class="text-muted hover:text-ink bg-transparent border-0 px-1 text-sm leading-none cursor-pointer">×</button>
+    </div>
+  </div>
 
   <!-- MAIN WORKSPACE -->
   <main class="flex-1 min-h-0 relative overflow-hidden">
@@ -1238,6 +1255,22 @@
               </div>
             </div>
             <div id="usage-providers-row" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <!-- Cloudflare Personal Pool Setup Card -->
+          <div id="cf-wizard-settings-card" class="border border-accent/40 bg-panel p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="space-y-1 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <p class="font-mono text-[11px] uppercase tracking-[0.1em] text-ink" data-i18n="cfWiz.settingsTitle">Cloudflare Kişisel Ücretsiz Kota</p>
+                <span id="cf-settings-status-badge" class="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 border border-accent/50 bg-accent/10 text-accent shrink-0">ORTAK HAVUZ</span>
+              </div>
+              <p id="cf-settings-desc" class="text-xs text-muted leading-relaxed">
+                Şu an tüm kullanıcılarla paylaşılan ortak ücretsiz havuzu kullanıyorsunuz (30 kişi kullanırsa hızla biter). 2 dakikada ücretsiz kendi hesabınızı bağlayabilirsiniz.
+              </p>
+            </div>
+            <button type="button" id="btn-settings-cf-wizard" class="bg-accent hover:bg-[#d84e14] text-[#111111] font-mono font-semibold text-[10px] uppercase tracking-wider px-3.5 py-2.5 border border-accent cursor-pointer shrink-0 transition-colors">
+              ✦ Adım Adım Kurulum Sihirbazı (2 dk)
+            </button>
           </div>
 
           <!-- Provider Cards -->
@@ -2098,19 +2131,33 @@
                 class="w-full bg-bg border border-line text-ink font-mono text-[12px] leading-relaxed p-3 resize-none placeholder:text-[#525252] select-text"
               ></textarea>
             </div>
-            <div id="audio-rate-pitch-wrap" class="space-y-2 border border-line bg-bg p-3 font-mono text-[10px]">
-              <label class="flex items-center justify-between gap-2 text-muted">
-                <span data-i18n="audioStudio.rateLabel">Hız</span>
-                <span class="flex items-center gap-2">
-                  <input id="audio-tts-rate" type="range" min="-30" max="40" value="0" class="w-28 accent-[#EA5A1C]" />
-                  <span id="audio-tts-rate-val" class="text-ink w-9 text-right">+0%</span>
-                </span>
-              </label>
-              <label class="flex items-center justify-between gap-2 text-muted">
+            <div id="audio-rate-pitch-wrap" class="space-y-2.5 border border-line bg-bg p-3 font-mono text-[10px]">
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2 text-muted">
+                  <span data-i18n="audioStudio.speedLabel">Konuşma Hızı</span>
+                  <span id="audio-tts-speed-val" class="text-accent font-semibold">1.00×</span>
+                </div>
+                <div id="audio-tts-speed-group" class="grid grid-cols-5 gap-1">
+                  <button type="button" data-tspeed="0.70" title="Çok Yavaş" class="ratio-btn text-[9px] py-1 px-0.5">0.7×</button>
+                  <button type="button" data-tspeed="0.85" title="Yavaş" class="ratio-btn text-[9px] py-1 px-0.5">0.85×</button>
+                  <button type="button" data-tspeed="1.00" title="Normal" class="ratio-btn active text-[9px] py-1 px-0.5">1.0×</button>
+                  <button type="button" data-tspeed="1.25" title="Hızlı" class="ratio-btn text-[9px] py-1 px-0.5">1.25×</button>
+                  <button type="button" data-tspeed="1.50" title="Çok Hızlı" class="ratio-btn text-[9px] py-1 px-0.5">1.5×</button>
+                </div>
+                <input id="audio-tts-speed" type="range" min="0.50" max="2.00" step="0.05" value="1.00" class="w-full accent-[#EA5A1C] cursor-pointer" />
+              </div>
+              <label class="flex items-center justify-between gap-2 text-muted pt-0.5">
                 <span data-i18n="audioStudio.pitchLabel">Ton</span>
                 <span class="flex items-center gap-2">
-                  <input id="audio-tts-pitch" type="range" min="-15" max="15" value="0" class="w-28 accent-[#EA5A1C]" />
+                  <input id="audio-tts-pitch" type="range" min="-15" max="15" value="0" class="w-28 accent-[#EA5A1C] cursor-pointer" />
                   <span id="audio-tts-pitch-val" class="text-ink w-9 text-right">+0Hz</span>
+                </span>
+              </label>
+              <label class="flex items-center justify-between gap-2 text-muted pt-0.5 border-t border-line/60">
+                <span data-i18n="audioStudio.targetDurLabel">Hedef Süre</span>
+                <span class="flex items-center gap-2">
+                  <input id="audio-tts-target-dur" type="range" min="0" max="120" step="1" value="0" class="w-24 accent-[#EA5A1C] cursor-pointer" />
+                  <span id="audio-tts-target-dur-val" class="text-ink w-9 text-right">Oto</span>
                 </span>
               </label>
             </div>
@@ -2157,14 +2204,19 @@
                 class="w-full bg-bg border border-line text-ink font-mono text-[11px] leading-relaxed p-2.5 resize-none placeholder:text-[#525252] select-text"
               ></textarea>
             </div>
-            <div>
-              <label class="block font-mono text-[10px] uppercase tracking-[0.1em] text-muted mb-1.5" data-i18n="video.duration">Süre</label>
-              <div class="grid grid-cols-4 gap-1" id="audio-music-dur-group">
-                <button type="button" data-mdur="8" class="ratio-btn text-[10px] py-1.5">8s</button>
+            <div class="space-y-2">
+              <div class="flex items-center justify-between font-mono text-[10px]">
+                <label for="audio-music-dur-slider" class="uppercase tracking-[0.1em] text-muted" data-i18n="video.duration">Süre</label>
+                <span id="audio-music-dur-val" class="text-accent font-semibold">15s</span>
+              </div>
+              <div class="grid grid-cols-5 gap-1" id="audio-music-dur-group">
+                <button type="button" data-mdur="5" class="ratio-btn text-[10px] py-1.5">5s</button>
                 <button type="button" data-mdur="15" class="ratio-btn active text-[10px] py-1.5">15s</button>
                 <button type="button" data-mdur="30" class="ratio-btn text-[10px] py-1.5">30s</button>
                 <button type="button" data-mdur="60" class="ratio-btn text-[10px] py-1.5">60s</button>
+                <button type="button" data-mdur="120" class="ratio-btn text-[10px] py-1.5">120s</button>
               </div>
+              <input id="audio-music-dur-slider" type="range" min="3" max="180" step="1" value="15" class="w-full accent-[#EA5A1C] cursor-pointer" />
             </div>
           </div>
 
@@ -2199,14 +2251,19 @@
                 <button type="button" id="btn-audio-foley-clear" data-i18n="photo.remove" class="text-muted hover:text-[#EF4444] uppercase cursor-pointer bg-transparent border-0 p-0">Kaldır</button>
               </div>
             </div>
-            <div>
-              <label class="block font-mono text-[10px] uppercase tracking-[0.1em] text-muted mb-1.5" data-i18n="video.duration">Süre</label>
-              <div class="grid grid-cols-4 gap-1" id="audio-sfx-dur-group">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between font-mono text-[10px]">
+                <label for="audio-sfx-dur-slider" class="uppercase tracking-[0.1em] text-muted" data-i18n="video.duration">Süre</label>
+                <span id="audio-sfx-dur-val" class="text-accent font-semibold">6.0s</span>
+              </div>
+              <div class="grid grid-cols-5 gap-1" id="audio-sfx-dur-group">
+                <button type="button" data-sdur="1" class="ratio-btn text-[10px] py-1.5">1s</button>
                 <button type="button" data-sdur="3" class="ratio-btn text-[10px] py-1.5">3s</button>
                 <button type="button" data-sdur="6" class="ratio-btn active text-[10px] py-1.5">6s</button>
-                <button type="button" data-sdur="8" class="ratio-btn text-[10px] py-1.5">8s</button>
                 <button type="button" data-sdur="12" class="ratio-btn text-[10px] py-1.5">12s</button>
+                <button type="button" data-sdur="20" class="ratio-btn text-[10px] py-1.5">20s</button>
               </div>
+              <input id="audio-sfx-dur-slider" type="range" min="0.5" max="30" step="0.5" value="6" class="w-full accent-[#EA5A1C] cursor-pointer" />
             </div>
           </div>
 
@@ -2241,6 +2298,48 @@
                 <option value="en">English (en)</option>
               </select>
               <button type="button" id="btn-audio-transcribe" data-i18n="audioStudio.transcribeBtn" class="w-full bg-accent hover:bg-[#d84e14] text-[#111111] font-mono font-semibold text-[10px] uppercase tracking-wider py-2 border border-accent cursor-pointer">✦ Altyazı Çıkar (Whisper)</button>
+            </div>
+          </div>
+
+          <!-- Shared Output Shaping: Loudness, Intensity & Fades -->
+          <div id="audio-output-shaping-wrap" class="border border-line bg-bg p-3 space-y-2.5 font-mono text-[10px]">
+            <div class="flex items-center justify-between border-b border-line/60 pb-1.5">
+              <span class="text-ink uppercase tracking-wider" data-i18n="audioStudio.shapingTitle">Ses Çıkış Ayarları</span>
+              <span id="audio-out-volume-val" class="text-accent font-semibold">100% · 0.0 dB</span>
+            </div>
+            <div class="space-y-1.5">
+              <span class="block text-muted" data-i18n="audioStudio.volumeLabel">Ses Şiddeti</span>
+              <div id="audio-vol-group" class="grid grid-cols-4 gap-1">
+                <button type="button" data-avol="50" class="ratio-btn text-[9px] py-1" data-i18n="audioStudio.volSoft">Kısık</button>
+                <button type="button" data-avol="100" class="ratio-btn active text-[9px] py-1" data-i18n="audioStudio.volNormal">Normal</button>
+                <button type="button" data-avol="140" class="ratio-btn text-[9px] py-1" data-i18n="audioStudio.volLoud">Güçlü</button>
+                <button type="button" data-avol="180" class="ratio-btn text-[9px] py-1" data-i18n="audioStudio.volMax">Maks</button>
+              </div>
+              <input id="audio-out-volume" type="range" min="10" max="200" step="5" value="100" class="w-full accent-[#EA5A1C] cursor-pointer" />
+            </div>
+            <div class="space-y-1.5">
+              <span class="block text-muted" data-i18n="audioStudio.intensityLabel">Vurgu / Dinamik</span>
+              <div id="audio-intensity-group" class="grid grid-cols-3 gap-1">
+                <button type="button" data-aint="soft" class="ratio-btn text-[9px] py-1" data-i18n="audioStudio.intSoft">Yumuşak</button>
+                <button type="button" data-aint="normal" class="ratio-btn active text-[9px] py-1" data-i18n="audioStudio.intNormal">Dengeli</button>
+                <button type="button" data-aint="strong" class="ratio-btn text-[9px] py-1" data-i18n="audioStudio.intStrong">Güçlü</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 pt-1 border-t border-line/60">
+              <label class="space-y-1 text-muted">
+                <span class="flex justify-between">
+                  <span data-i18n="audioStudio.fadeInLabel">Giriş</span>
+                  <span id="audio-fade-in-val" class="text-ink">0.0s</span>
+                </span>
+                <input id="audio-fade-in" type="range" min="0" max="3" step="0.1" value="0" class="w-full accent-[#EA5A1C] cursor-pointer" />
+              </label>
+              <label class="space-y-1 text-muted">
+                <span class="flex justify-between">
+                  <span data-i18n="audioStudio.fadeOutLabel">Çıkış</span>
+                  <span id="audio-fade-out-val" class="text-ink">0.0s</span>
+                </span>
+                <input id="audio-fade-out" type="range" min="0" max="3" step="0.1" value="0" class="w-full accent-[#EA5A1C] cursor-pointer" />
+              </label>
             </div>
           </div>
 
@@ -2565,6 +2664,9 @@
           <div class="mt-1.5 border-l-2 border-accent bg-panel/80 px-2.5 py-1.5 text-[11px] leading-relaxed text-ink/90" data-i18n="notice.cfSharedNote">
             Ortak Havuz Bilgisi: Varsayılan anahtarsız proxy, tüm kullanıcılar arasında ortak günlük 10.000 Neurons ücretsiz kotasını paylaşır (00:00 UTC sıfırlanır; ücret kesmez). Kendi izole günlük 10.000 Neurons kotanız için Ayarlar → Cloudflare bölümüne ücretsiz kendi ACCOUNT_ID:API_TOKEN bilginizi veya Worker adresinizi girin.
           </div>
+          <button type="button" id="btn-welcome-cf-wizard" data-i18n="cfWiz.welcomeBtn" class="mt-2 w-full border border-accent/60 bg-accent/10 hover:bg-accent hover:text-[#111111] text-accent font-mono text-[10px] font-semibold uppercase tracking-wider py-2 cursor-pointer transition-colors">
+            ✦ Kendi Ücretsiz Cloudflare Hesabını Bağla (Adım Adım)
+          </button>
         </div>
 
         <div class="border border-line bg-bg p-3.5 space-y-1">
@@ -2634,6 +2736,179 @@
             class="bg-accent hover:bg-[#e54700] text-[#111111] font-mono font-semibold text-[11px] uppercase tracking-wider px-4 py-2 border border-accent cursor-pointer"
           >
             Anladım, Başla
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- INTERACTIVE 4-STEP CLOUDFLARE PERSONAL QUOTA WIZARD -->
+  <dialog id="cf-wizard-modal" aria-labelledby="cf-wiz-title">
+    <div class="flex flex-col max-h-[90vh]">
+      <!-- Header -->
+      <div class="shrink-0 border-b border-line bg-panel px-5 py-3.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="bg-accent text-[#111111] font-mono font-semibold text-[9px] uppercase tracking-[0.12em] px-2 py-1 shrink-0">CLOUDFLARE</span>
+          <h2 id="cf-wiz-title" class="text-sm font-semibold tracking-tight text-ink truncate" data-i18n="cfWiz.title">
+            Kişisel Ücretsiz Cloudflare Kurulum Sihirbazı
+          </h2>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="cf-wiz-header-pill" class="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 border border-accent/50 bg-accent/10 text-accent shrink-0">ORTAK HAVUZ</span>
+          <button type="button" id="cf-wiz-close" aria-label="Kapat" class="border border-line bg-bg hover:border-accent text-muted hover:text-ink font-mono text-[10px] px-2 py-1 cursor-pointer">×</button>
+        </div>
+      </div>
+
+      <!-- 4-Step Progress Bar -->
+      <div id="cf-wiz-stepper" class="shrink-0 grid grid-cols-4 gap-1.5 px-5 py-3 border-b border-line bg-bg font-mono text-[9px] uppercase tracking-wider">
+        <button type="button" data-cfstep="1" class="border border-accent bg-accent/15 text-accent py-1.5 px-2 text-center cursor-pointer transition-colors" data-i18n="cfWiz.step1Tab">1 · Neden?</button>
+        <button type="button" data-cfstep="2" class="border border-line bg-bg text-muted py-1.5 px-2 text-center cursor-pointer transition-colors" data-i18n="cfWiz.step2Tab">2 · Account ID</button>
+        <button type="button" data-cfstep="3" class="border border-line bg-bg text-muted py-1.5 px-2 text-center cursor-pointer transition-colors" data-i18n="cfWiz.step3Tab">3 · API Token</button>
+        <button type="button" data-cfstep="4" class="border border-line bg-bg text-muted py-1.5 px-2 text-center cursor-pointer transition-colors" data-i18n="cfWiz.step4Tab">4 · Tamamlandı</button>
+      </div>
+
+      <!-- Scrollable Body -->
+      <div class="flex-1 overflow-y-auto px-5 py-5 space-y-4 bg-[#141414]">
+        <!-- STEP 1: Why + Interactive Pool Simulator -->
+        <div id="cf-wiz-step-1" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono">
+            <div class="border border-accent/40 bg-bg p-3.5 space-y-1.5">
+              <p class="text-[10px] text-accent uppercase tracking-wider" data-i18n="cfWiz.sharedCardTitle">Şu An: Ortak Havuz</p>
+              <p class="text-xs font-sans text-muted leading-relaxed" data-i18n="cfWiz.sharedCardDesc">
+                Uygulamadaki varsayılan ücretsiz Cloudflare kotası tüm kullanıcılarla paylaşılır. Yoğun günlerde hızla dolar.
+              </p>
+            </div>
+            <div class="border border-[#22C55E]/40 bg-bg p-3.5 space-y-1.5">
+              <p class="text-[10px] text-[#22C55E] uppercase tracking-wider" data-i18n="cfWiz.personalCardTitle">Önerilen: Kendi Ücretsiz Hesabın</p>
+              <p class="text-xs font-sans text-muted leading-relaxed" data-i18n="cfWiz.personalCardDesc">
+                Kredi kartı gerekmez. Günlük 10.000 Neurons ücretsiz kota (~57 FLUX.1 görsel) yalnızca size özel olur, 00:00 UTC yenilenir.
+              </p>
+            </div>
+          </div>
+
+          <!-- Interactive 1..50 user pool simulator -->
+          <div class="border border-line bg-panel p-4 space-y-3 font-mono text-[10px]">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-ink uppercase tracking-wider" data-i18n="cfWiz.simTitle">Ortak Havuz Simülatörü</span>
+              <span id="cf-wiz-sim-users-val" class="text-accent font-semibold">30 kişi</span>
+            </div>
+            <input id="cf-wiz-sim-users" type="range" min="1" max="50" step="1" value="30" class="w-full accent-[#EA5A1C] cursor-pointer" />
+            <div class="space-y-2 pt-1">
+              <div class="space-y-1">
+                <div class="flex justify-between">
+                  <span class="text-muted" data-i18n="cfWiz.simSharedLbl">Ortak Havuz (Paylaşılan 10.000 N)</span>
+                  <span id="cf-wiz-sim-shared" class="text-[#EF4444]">~1.9 görsel / kişi / gün</span>
+                </div>
+                <div class="w-full h-2 bg-bg border border-line overflow-hidden">
+                  <div id="cf-wiz-sim-shared-bar" class="h-full bg-[#EF4444] transition-[width] duration-200" style="width: 6%"></div>
+                </div>
+              </div>
+              <div class="space-y-1">
+                <div class="flex justify-between">
+                  <span class="text-muted" data-i18n="cfWiz.simPersonalLbl">Kendi Hesabın (İzole 10.000 N)</span>
+                  <span id="cf-wiz-sim-personal" class="text-[#22C55E]">~57 görsel / kişi / gün (sabit)</span>
+                </div>
+                <div class="w-full h-2 bg-bg border border-line overflow-hidden">
+                  <div class="h-full bg-[#22C55E]" style="width: 100%"></div>
+                </div>
+              </div>
+            </div>
+            <p class="font-sans text-[11px] text-muted leading-relaxed pt-1 border-t border-line/60" data-i18n="cfWiz.noCardNote">
+              Kurulum yaklaşık 2 dakika sürer, kredi kartı veya abonelik istemez. Anahtarınız yalnızca cihazınızın şifreli kasasında saklanır.
+            </p>
+          </div>
+        </div>
+
+        <!-- STEP 2: Account ID -->
+        <div id="cf-wiz-step-2" class="hidden space-y-4">
+          <div class="space-y-2">
+            <h3 class="text-sm font-semibold text-ink" data-i18n="cfWiz.s2Title">1) Ücretsiz Hesap Aç &amp; Account ID Al</h3>
+            <p class="text-xs text-muted leading-relaxed" data-i18n="cfWiz.s2Desc">
+              Cloudflare hesabınız yoksa ücretsiz oluşturun. Panele giriş yaptıktan sonra tarayıcınızın adres çubuğundaki URL'yi olduğu gibi aşağıya yapıştırabilirsiniz — Account ID'yi otomatik ayıklarız.
+            </p>
+          </div>
+          <div class="grid grid-cols-2 gap-2 font-mono text-[10px]">
+            <button type="button" id="btn-cf-open-signup" data-i18n="cfWiz.btnSignup" class="border border-accent/60 bg-accent/10 hover:bg-accent hover:text-[#111111] text-accent py-2.5 px-3 uppercase tracking-wider cursor-pointer transition-colors">
+              ↗ Ücretsiz Hesap Aç
+            </button>
+            <button type="button" id="btn-cf-open-dash" data-i18n="cfWiz.btnDash" class="border border-line bg-bg hover:border-accent text-ink py-2.5 px-3 uppercase tracking-wider cursor-pointer transition-colors">
+              ↗ Cloudflare Paneli
+            </button>
+          </div>
+          <div class="border border-line bg-bg p-3.5 space-y-2">
+            <label for="cf-wiz-account" class="block font-mono text-[10px] uppercase tracking-[0.1em] text-muted" data-i18n="cfWiz.acctLabel">Account ID veya Panel URL'si</label>
+            <input id="cf-wiz-account" type="text" autocomplete="off" placeholder="https://dash.cloudflare.com/0123abcd.../ veya 32 karakter ID" class="w-full bg-panel border border-line text-ink font-mono text-[11px] px-3 py-2.5 placeholder:text-[#525252] select-text" />
+            <p id="cf-wiz-account-status" class="font-mono text-[10px] text-muted min-h-[16px]">32 karakterlik Account ID veya dash.cloudflare.com/... adresinin tamamını yapıştırabilirsiniz.</p>
+          </div>
+        </div>
+
+        <!-- STEP 3: API Token + Live Verification -->
+        <div id="cf-wiz-step-3" class="hidden space-y-4">
+          <div class="space-y-2">
+            <h3 class="text-sm font-semibold text-ink" data-i18n="cfWiz.s3Title">2) Workers AI API Token Oluştur</h3>
+            <ol class="text-xs text-muted leading-relaxed list-decimal list-inside space-y-1 bg-bg border border-line p-3">
+              <li data-i18n="cfWiz.s3Li1">Aşağıdaki butonla Cloudflare API Tokens sayfasını açın.</li>
+              <li data-i18n="cfWiz.s3Li2">“Create Token” → “Workers AI” şablonunun yanındaki “Use template” butonuna basın.</li>
+              <li data-i18n="cfWiz.s3Li3">“Continue to summary” → “Create Token” deyip çıkan token'ı aşağıya yapıştırın.</li>
+            </ol>
+          </div>
+          <button type="button" id="btn-cf-open-tokens" data-i18n="cfWiz.btnTokens" class="w-full border border-accent/60 bg-accent/10 hover:bg-accent hover:text-[#111111] text-accent font-mono text-[10px] uppercase tracking-wider py-2.5 px-3 cursor-pointer transition-colors">
+            ↗ API Tokens Sayfasını Aç
+          </button>
+          <div class="border border-line bg-bg p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="cf-wiz-token" class="font-mono text-[10px] uppercase tracking-[0.1em] text-muted" data-i18n="cfWiz.tokLabel">Cloudflare API Token</label>
+              <button type="button" id="cf-wiz-token-eye" class="font-mono text-[9px] text-accent hover:underline bg-transparent border-0 p-0 cursor-pointer" data-i18n="cfWiz.showTok">Göster</button>
+            </div>
+            <input id="cf-wiz-token" type="password" autocomplete="off" placeholder="cfut_... veya API Token" class="w-full bg-panel border border-line text-ink font-mono text-[11px] px-3 py-2.5 placeholder:text-[#525252] select-text" />
+            <p id="cf-wiz-token-status" class="font-mono text-[10px] text-muted min-h-[16px]">Token yalnızca cihazınızdaki şifreli kasada (keyring) saklanır.</p>
+          </div>
+          <div id="cf-wiz-error" class="hidden border border-[#EF4444]/60 bg-[#EF4444]/10 p-3 font-mono text-[11px] text-[#FCA5A5] leading-relaxed select-text"></div>
+        </div>
+
+        <!-- STEP 4: Connected Summary -->
+        <div id="cf-wiz-step-4" class="hidden space-y-4">
+          <div class="border border-[#22C55E]/50 bg-[#22C55E]/10 p-4 space-y-2">
+            <p class="font-mono text-[10px] uppercase tracking-[0.14em] text-[#22C55E]" data-i18n="cfWiz.s4Badge">✓ BAĞLANTI DOĞRULANDI</p>
+            <h3 class="text-base font-semibold text-ink" data-i18n="cfWiz.s4Title">Kişisel Günlük 10.000 Neurons Kotanız Aktif!</h3>
+            <p class="text-xs text-muted leading-relaxed" data-i18n="cfWiz.s4Desc">
+              Artık diğer kullanıcıların havuzundan etkilenmeden günde ~57 FLUX.1 görsel, FLUX.2 düzenleme, Deepgram Aura ses ve Whisper altyazıyı tamamen kendi kotanızla kullanabilirsiniz.
+            </p>
+          </div>
+          <div class="border border-line bg-bg p-3.5 space-y-2 font-mono text-[11px]">
+            <div class="flex items-center justify-between">
+              <span class="text-muted" data-i18n="cfWiz.s4AcctLbl">Hesap ID</span>
+              <span id="cf-wiz-done-acct" class="text-ink">—</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-muted" data-i18n="cfWiz.s4PoolLbl">Kota Modu</span>
+              <span class="text-[#22C55E]" data-i18n="cfWiz.pillPersonal">KİŞİSEL KOTA AKTİF</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-muted" data-i18n="cfWiz.s4ResetLbl">Yenilenme</span>
+              <span class="text-ink">00:00 UTC</span>
+            </div>
+          </div>
+          <button type="button" id="cf-wiz-reconfig-btn" data-i18n="cfWiz.reconfigBtn" class="border border-line bg-bg hover:border-accent text-muted hover:text-ink font-mono text-[10px] uppercase tracking-wider px-3 py-2 cursor-pointer">
+            Farklı Hesap Bağla
+          </button>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="shrink-0 border-t border-line bg-panel px-5 py-3 flex items-center justify-between gap-2">
+        <button type="button" id="cf-wiz-back-btn" data-i18n="cfWiz.backBtn" class="hidden border border-line bg-bg hover:border-accent text-ink font-mono text-[11px] uppercase tracking-wider px-3.5 py-2 cursor-pointer">
+          ← Geri
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" id="cf-wiz-next-btn" data-i18n="cfWiz.nextBtn" class="bg-accent hover:bg-[#d84e14] text-[#111111] font-mono font-semibold text-[11px] uppercase tracking-wider px-4 py-2 border border-accent cursor-pointer">
+            Devam Et →
+          </button>
+          <button type="button" id="cf-wiz-connect-btn" data-i18n="cfWiz.connectBtn" class="hidden bg-accent hover:bg-[#d84e14] text-[#111111] font-mono font-semibold text-[11px] uppercase tracking-wider px-4 py-2 border border-accent cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+            Doğrula ve Kaydet
+          </button>
+          <button type="button" id="cf-wiz-finish-btn" data-i18n="cfWiz.finishBtn" class="hidden bg-[#22C55E] hover:bg-[#16a34a] text-[#111111] font-mono font-semibold text-[11px] uppercase tracking-wider px-4 py-2 border border-[#22C55E] cursor-pointer">
+            Tamam, Kullanmaya Başla
           </button>
         </div>
       </div>
@@ -3198,7 +3473,22 @@
           'audioStudio.voiceLabel': 'Ses / Konuşmacı',
           'audioStudio.textLabel': 'Okunacak Metin',
           'audioStudio.rateLabel': 'Hız',
+          'audioStudio.speedLabel': 'Konuşma Hızı',
           'audioStudio.pitchLabel': 'Ton',
+          'audioStudio.targetDurLabel': 'Hedef Süre',
+          'audioStudio.autoDur': 'Oto',
+          'audioStudio.shapingTitle': 'Ses Çıkış Ayarları',
+          'audioStudio.volumeLabel': 'Ses Şiddeti',
+          'audioStudio.volSoft': 'Kısık',
+          'audioStudio.volNormal': 'Normal',
+          'audioStudio.volLoud': 'Güçlü',
+          'audioStudio.volMax': 'Maks',
+          'audioStudio.intensityLabel': 'Vurgu / Dinamik',
+          'audioStudio.intSoft': 'Yumuşak',
+          'audioStudio.intNormal': 'Dengeli',
+          'audioStudio.intStrong': 'Güçlü',
+          'audioStudio.fadeInLabel': 'Giriş',
+          'audioStudio.fadeOutLabel': 'Çıkış',
           'audioStudio.styleLabel': 'Tonlama / Duygu Talimatı',
           'audioStudio.cloneLabel': 'Ses Klonlama (Opsiyonel)',
           'audioStudio.cloneUpload': '↑ Örnek Ses',
@@ -3263,6 +3553,66 @@
           'audioStudio.foleyVideoSet': 'Video Foley kaynağı seçildi.',
           'audioStudio.sentToVideo': 'Ses dosyası Video Stüdyosu arka plan müziğine eklendi.',
           'audioStudio.copied': 'Panoya kopyalandı.',
+          'cfWiz.bannerTag': 'ORTAK HAVUZ',
+          'cfWiz.bannerText': 'Ortak Cloudflare havuzundasınız (30 kişi kullanırsa günlük 10.000 Neurons hızla biter). 2 dakikada ücretsiz kendi kotanızı bağlayın.',
+          'cfWiz.bannerBtn': '✦ Adım Adım Kişisel Kota Kur (2 dk)',
+          'cfWiz.welcomeBtn': '✦ Kendi Ücretsiz Cloudflare Hesabını Bağla (Adım Adım)',
+          'cfWiz.settingsTitle': 'Cloudflare Kişisel Ücretsiz Kota',
+          'cfWiz.settingsDescShared': 'Şu an tüm kullanıcılarla paylaşılan ortak ücretsiz havuzu kullanıyorsunuz (30 kişi kullanırsa hızla biter). 2 dakikada ücretsiz kendi hesabınızı bağlayabilirsiniz.',
+          'cfWiz.settingsDescPersonal': 'Kendi ücretsiz Cloudflare hesabınız bağlı. Günlük 10.000 Neurons kotanız tamamen size özeldir.',
+          'cfWiz.settingsBtnSetup': '✦ Adım Adım Kurulum Sihirbazı (2 dk)',
+          'cfWiz.settingsBtnManage': 'Kurulum Özeti / Yenile',
+          'cfWiz.title': 'Kişisel Ücretsiz Cloudflare Kurulum Sihirbazı',
+          'cfWiz.pillShared': 'ORTAK HAVUZ',
+          'cfWiz.pillPersonal': 'KİŞİSEL KOTA AKTİF',
+          'cfWiz.step1Tab': '1 · Neden?',
+          'cfWiz.step2Tab': '2 · Account ID',
+          'cfWiz.step3Tab': '3 · API Token',
+          'cfWiz.step4Tab': '4 · Tamamlandı',
+          'cfWiz.sharedCardTitle': 'Şu An: Ortak Havuz',
+          'cfWiz.sharedCardDesc': 'Uygulamadaki varsayılan ücretsiz Cloudflare kotası tüm kullanıcılarla paylaşılır. Yoğun günlerde hızla dolar.',
+          'cfWiz.personalCardTitle': 'Önerilen: Kendi Ücretsiz Hesabın',
+          'cfWiz.personalCardDesc': 'Kredi kartı gerekmez. Günlük 10.000 Neurons ücretsiz kota (~57 FLUX.1 görsel) yalnızca size özel olur, 00:00 UTC yenilenir.',
+          'cfWiz.simTitle': 'Ortak Havuz Simülatörü',
+          'cfWiz.simSharedLbl': 'Ortak Havuz (Paylaşılan 10.000 N)',
+          'cfWiz.simPersonalLbl': 'Kendi Hesabın (İzole 10.000 N)',
+          'cfWiz.noCardNote': 'Kurulum yaklaşık 2 dakika sürer, kredi kartı veya abonelik istemez. Anahtarınız yalnızca cihazınızın şifreli kasasında saklanır.',
+          'cfWiz.s2Title': '1) Ücretsiz Hesap Aç & Account ID Al',
+          'cfWiz.s2Desc': 'Cloudflare hesabınız yoksa ücretsiz oluşturun. Panele giriş yaptıktan sonra tarayıcınızın adres çubuğundaki URL\'yi olduğu gibi aşağıya yapıştırabilirsiniz — Account ID\'yi otomatik ayıklarız.',
+          'cfWiz.btnSignup': '↗ Ücretsiz Hesap Aç',
+          'cfWiz.btnDash': '↗ Cloudflare Paneli',
+          'cfWiz.acctLabel': 'Account ID veya Panel URL\'si',
+          'cfWiz.acctHintIdle': '32 karakterlik Account ID veya dash.cloudflare.com/... adresinin tamamını yapıştırabilirsiniz.',
+          'cfWiz.acctHintBad': '32 karakterlik hex Account ID bulunamadı. Cloudflare panelindeki tarayıcı adresini kopyalayıp buraya yapıştırın.',
+          'cfWiz.s3Title': '2) Workers AI API Token Oluştur',
+          'cfWiz.s3Li1': 'Aşağıdaki butonla Cloudflare API Tokens sayfasını açın.',
+          'cfWiz.s3Li2': '“Create Token” → “Workers AI” şablonunun yanındaki “Use template” butonuna basın.',
+          'cfWiz.s3Li3': '“Continue to summary” → “Create Token” deyip çıkan token\'ı aşağıya yapıştırın.',
+          'cfWiz.btnTokens': '↗ API Tokens Sayfasını Aç',
+          'cfWiz.tokLabel': 'Cloudflare API Token',
+          'cfWiz.tokHintIdle': 'Token yalnızca cihazınızdaki şifreli kasada (keyring) saklanır.',
+          'cfWiz.tokHintBad': 'URL değil, boşluksuz en az 20 karakterlik API Token yapıştırın.',
+          'cfWiz.showTok': 'Göster',
+          'cfWiz.hideTok': 'Gizle',
+          'cfWiz.s4Badge': '✓ BAĞLANTI DOĞRULANDI',
+          'cfWiz.s4Title': 'Kişisel Günlük 10.000 Neurons Kotanız Aktif!',
+          'cfWiz.s4Desc': 'Artık diğer kullanıcıların havuzundan etkilenmeden günde ~57 FLUX.1 görsel, FLUX.2 düzenleme, Deepgram Aura ses ve Whisper altyazıyı tamamen kendi kotanızla kullanabilirsiniz.',
+          'cfWiz.s4AcctLbl': 'Hesap ID',
+          'cfWiz.s4PoolLbl': 'Kota Modu',
+          'cfWiz.s4ResetLbl': 'Yenilenme',
+          'cfWiz.reconfigBtn': 'Farklı Hesap Bağla',
+          'cfWiz.backBtn': '← Geri',
+          'cfWiz.nextBtn': 'Devam Et →',
+          'cfWiz.connectBtn': 'Doğrula ve Kaydet',
+          'cfWiz.finishBtn': 'Tamam, Kullanmaya Başla',
+          'cfWiz.verifying': 'DOĞRULANIYOR...',
+          'cfWiz.verifyFail': 'Cloudflare doğrulaması başarısız.',
+          'cfWiz.bridgeMissing': 'Uygulama bağlantısı hazır değil.',
+          'cfWiz.openedBrowser': 'Tarayıcıda açıldı — işlemi bitirip buraya dönün.',
+          'cfWiz.openFail': 'Bağlantı açılamadı.',
+          'cfWiz.connectedToast': 'Kişisel ücretsiz Cloudflare kotanız aktif!',
+          'cfWiz.cardGuideLink': 'Adım Adım Rehber →',
+          'cfWiz.errCtaBtn': '✦ Kendi Ücretsiz Cloudflare Kotanı Bağla (2 dk)',
           'dock.timeline': 'Kurgu',
           'tl.modCode': 'MOD-02T // KURGU',
           'tl.title': 'Video Kurgu (Timeline)',
@@ -3692,7 +4042,22 @@
           'audioStudio.voiceLabel': 'Voice / Speaker',
           'audioStudio.textLabel': 'Script Text',
           'audioStudio.rateLabel': 'Speed',
+          'audioStudio.speedLabel': 'Speaking Speed',
           'audioStudio.pitchLabel': 'Pitch',
+          'audioStudio.targetDurLabel': 'Target Length',
+          'audioStudio.autoDur': 'Auto',
+          'audioStudio.shapingTitle': 'Output Shaping',
+          'audioStudio.volumeLabel': 'Loudness',
+          'audioStudio.volSoft': 'Quiet',
+          'audioStudio.volNormal': 'Normal',
+          'audioStudio.volLoud': 'Loud',
+          'audioStudio.volMax': 'Max',
+          'audioStudio.intensityLabel': 'Dynamics / Punch',
+          'audioStudio.intSoft': 'Soft',
+          'audioStudio.intNormal': 'Balanced',
+          'audioStudio.intStrong': 'Strong',
+          'audioStudio.fadeInLabel': 'Fade In',
+          'audioStudio.fadeOutLabel': 'Fade Out',
           'audioStudio.styleLabel': 'Style / Emotion Cue',
           'audioStudio.cloneLabel': 'Voice Cloning (Optional)',
           'audioStudio.cloneUpload': '↑ Voice Sample',
@@ -3757,6 +4122,66 @@
           'audioStudio.foleyVideoSet': 'Foley source video selected.',
           'audioStudio.sentToVideo': 'Audio attached as Video Studio background music.',
           'audioStudio.copied': 'Copied to clipboard.',
+          'cfWiz.bannerTag': 'SHARED POOL',
+          'cfWiz.bannerText': 'You are on the shared Cloudflare pool (with 30 users, 10,000 Neurons/day runs out fast). Link your own free account in 2 min.',
+          'cfWiz.bannerBtn': '✦ Setup Personal Quota (2 min)',
+          'cfWiz.welcomeBtn': '✦ Link Your Own Free Cloudflare Account (Step-by-Step)',
+          'cfWiz.settingsTitle': 'Personal Free Cloudflare Quota',
+          'cfWiz.settingsDescShared': 'You are currently using the shared free pool across all users (runs out quickly with 30+ people). Connect your own free account in 2 minutes.',
+          'cfWiz.settingsDescPersonal': 'Your personal free Cloudflare account is linked. Your 10,000 Neurons/day quota is fully isolated.',
+          'cfWiz.settingsBtnSetup': '✦ Step-by-Step Setup Wizard (2 min)',
+          'cfWiz.settingsBtnManage': 'Setup Summary / Change',
+          'cfWiz.title': 'Personal Free Cloudflare Setup Wizard',
+          'cfWiz.pillShared': 'SHARED POOL',
+          'cfWiz.pillPersonal': 'PERSONAL QUOTA',
+          'cfWiz.step1Tab': '1 · Why?',
+          'cfWiz.step2Tab': '2 · Account ID',
+          'cfWiz.step3Tab': '3 · API Token',
+          'cfWiz.step4Tab': '4 · Done',
+          'cfWiz.sharedCardTitle': 'Current: Shared Pool',
+          'cfWiz.sharedCardDesc': 'The built-in keyless Cloudflare quota is shared among all users and depletes quickly during busy hours.',
+          'cfWiz.personalCardTitle': 'Recommended: Own Free Account',
+          'cfWiz.personalCardDesc': 'No credit card required. You get your own isolated 10,000 Neurons/day (~57 FLUX.1 images), resetting at 00:00 UTC.',
+          'cfWiz.simTitle': 'Shared Pool Simulator',
+          'cfWiz.simSharedLbl': 'Shared Pool (Split 10,000 N)',
+          'cfWiz.simPersonalLbl': 'Your Account (Isolated 10,000 N)',
+          'cfWiz.noCardNote': 'Setup takes ~2 minutes with no credit card or subscription. Your key is stored only in your device encrypted vault.',
+          'cfWiz.s2Title': '1) Create Free Account & Get Account ID',
+          'cfWiz.s2Desc': 'If you do not have a Cloudflare account, sign up free. Once logged in, paste the full dashboard URL from your browser address bar below — we extract the Account ID automatically.',
+          'cfWiz.btnSignup': '↗ Free Sign Up',
+          'cfWiz.btnDash': '↗ Cloudflare Dashboard',
+          'cfWiz.acctLabel': 'Account ID or Dashboard URL',
+          'cfWiz.acctHintIdle': 'Paste your 32-char Account ID or the full dash.cloudflare.com/... URL.',
+          'cfWiz.acctHintBad': 'Could not find a 32-char hex Account ID. Copy the full URL from your Cloudflare dashboard address bar.',
+          'cfWiz.s3Title': '2) Create a Workers AI API Token',
+          'cfWiz.s3Li1': 'Click below to open the Cloudflare API Tokens page.',
+          'cfWiz.s3Li2': 'Click “Create Token” → “Use template” next to the “Workers AI” template.',
+          'cfWiz.s3Li3': 'Click “Continue to summary” → “Create Token” and paste the generated token below.',
+          'cfWiz.btnTokens': '↗ Open API Tokens Page',
+          'cfWiz.tokLabel': 'Cloudflare API Token',
+          'cfWiz.tokHintIdle': 'Your token is stored only in your device encrypted keyring.',
+          'cfWiz.tokHintBad': 'Paste an API Token (at least 20 characters, no spaces or URL).',
+          'cfWiz.showTok': 'Show',
+          'cfWiz.hideTok': 'Hide',
+          'cfWiz.s4Badge': '✓ VERIFIED & CONNECTED',
+          'cfWiz.s4Title': 'Your Personal 10,000 Neurons/Day Quota Is Active!',
+          'cfWiz.s4Desc': 'You can now run ~57 FLUX.1 images/day, FLUX.2 editing, Deepgram Aura TTS, and Whisper subtitles with zero interference from other users.',
+          'cfWiz.s4AcctLbl': 'Account ID',
+          'cfWiz.s4PoolLbl': 'Quota Mode',
+          'cfWiz.s4ResetLbl': 'Resets Daily',
+          'cfWiz.reconfigBtn': 'Connect Different Account',
+          'cfWiz.backBtn': '← Back',
+          'cfWiz.nextBtn': 'Continue →',
+          'cfWiz.connectBtn': 'Verify & Save',
+          'cfWiz.finishBtn': 'Done, Start Using',
+          'cfWiz.verifying': 'VERIFYING...',
+          'cfWiz.verifyFail': 'Cloudflare verification failed.',
+          'cfWiz.bridgeMissing': 'Desktop bridge is not ready.',
+          'cfWiz.openedBrowser': 'Opened in browser — return here once done.',
+          'cfWiz.openFail': 'Could not open link.',
+          'cfWiz.connectedToast': 'Your personal free Cloudflare quota is active!',
+          'cfWiz.cardGuideLink': 'Step-by-Step Guide →',
+          'cfWiz.errCtaBtn': '✦ Connect Your Free Cloudflare Quota (2 min)',
           'dock.timeline': 'Timeline',
           'tl.modCode': 'MOD-02T // EDIT',
           'tl.title': 'Video Timeline Editor',
@@ -4325,6 +4750,9 @@
         if (window.StudioAudio && typeof window.StudioAudio.onLanguageChange === 'function') {
           window.StudioAudio.onLanguageChange();
         }
+        if (window.StudioCFWizard && typeof window.StudioCFWizard.onLanguageChange === 'function') {
+          window.StudioCFWizard.onLanguageChange();
+        }
         if (!silent) showToast(t('toast.lang'), 'info');
       }
 
@@ -4618,6 +5046,10 @@
         settingsBadge.textContent = isKeyring ? t('dyn.vaultKeyring') : t('dyn.vaultJson');
         dot.style.backgroundColor = isKeyring ? '#22C55E' : '#F59E0B';
         txt.textContent = t('header.vaultActive');
+        state.cfPersonal = Boolean(status.cloudflare_personal);
+        if (window.StudioCFWizard && typeof window.StudioCFWizard.syncPersonalState === 'function') {
+          window.StudioCFWizard.syncPersonalState(status);
+        }
         updateHeaderKeysPill(status);
       }
 
@@ -5498,6 +5930,27 @@
           }
           actions.appendChild(makeSwitchBtn(t('err.openSettings'), '', false));
           box.appendChild(actions);
+        }
+
+        if (
+          context === 'photo' &&
+          (
+            codeUpper === 'CF_NEURONS_LIMIT' ||
+            codeUpper === 'HTTP_429' ||
+            /cloudflare|neurons|havuz|shared pool/i.test(String(message || ''))
+          ) &&
+          !state.cfPersonal
+        ) {
+          const cfBtn = document.createElement('button');
+          cfBtn.type = 'button';
+          cfBtn.className = 'mt-2.5 font-mono text-[9px] uppercase tracking-wider px-2.5 py-1.5 border border-accent bg-accent/20 text-ink hover:bg-accent hover:text-[#111111] cursor-pointer transition-colors';
+          cfBtn.textContent = t('cfWiz.errCtaBtn');
+          cfBtn.addEventListener('click', () => {
+            if (window.StudioCFWizard && typeof window.StudioCFWizard.open === 'function') {
+              window.StudioCFWizard.open(1);
+            }
+          });
+          box.appendChild(cfBtn);
         }
 
         if (info.raw && info.raw !== info.why) {
@@ -6949,10 +7402,25 @@
           card.appendChild(input);
 
           if (p.hasHint || p.hintKey) {
+            const hintRow = document.createElement('div');
+            hintRow.className = 'flex items-start justify-between gap-2 -mt-1.5';
             const hintEl = document.createElement('p');
-            hintEl.className = 'font-mono text-[9px] text-muted -mt-1.5 leading-snug';
+            hintEl.className = 'font-mono text-[9px] text-muted leading-snug flex-1';
             hintEl.textContent = p.hintKey ? t(p.hintKey) : t('dyn.cfHint');
-            card.appendChild(hintEl);
+            hintRow.appendChild(hintEl);
+            if (p.id === 'cloudflare') {
+              const guideBtn = document.createElement('button');
+              guideBtn.type = 'button';
+              guideBtn.className = 'font-mono text-[9px] text-accent hover:underline bg-transparent border-0 p-0 cursor-pointer shrink-0';
+              guideBtn.textContent = t('cfWiz.cardGuideLink');
+              guideBtn.addEventListener('click', () => {
+                if (window.StudioCFWizard && typeof window.StudioCFWizard.open === 'function') {
+                  window.StudioCFWizard.open(1);
+                }
+              });
+              hintRow.appendChild(guideBtn);
+            }
+            card.appendChild(hintRow);
           }
 
           // Action buttons
@@ -7803,6 +8271,19 @@
           if ($('vid-music-chip')) $('vid-music-chip').classList.remove('hidden');
           updateVideoSpecStrip('audio');
         },
+        onCloudflareUpdated(res) {
+          if (!res) return;
+          if (res.models) applyModels(res.models);
+          if (res.video_models) applyVideoModels(res.video_models);
+          if (res.audio_engines && window.StudioAudio && typeof window.StudioAudio.onEnginesUpdated === 'function') {
+            window.StudioAudio.onEnginesUpdated(res.audio_engines);
+          }
+          if (res.status) applyStatus(res.status);
+          if (res.keys) renderProviders(res.keys);
+          if (window.StudioPro && typeof window.StudioPro.refreshUsage === 'function') {
+            window.StudioPro.refreshUsage();
+          }
+        },
       };
 
       bindUIEvents();
@@ -7819,5 +8300,6 @@
   </script>
   <script src="pro_studio.js"></script>
   <script src="audio_studio.js"></script>
+  <script src="cf_wizard.js"></script>
 </body>
 </html>

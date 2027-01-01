@@ -21,14 +21,26 @@ Python + `pywebview` ile geliştirilmiştir.
   - **Ses, Seslendirme & Müzik:** Ücretsiz Türkçe/İngilizce nöral seslendirme (`edge-tts`, 10 TR/Çok Dilli/EN ses, hız/ton), 6 prosedürel FFmpeg ortam sesi, özel **MP3** yükleme ve destekleyen modellerde doğrudan AI ses üretimi.
 - **Ses & Müzik Stüdyosu (`MOD-02B` · Aktif)**:
   - **4 Ses Modu:** **Seslendirme (TTS)**, **AI Müzik & Atmosfer**, **Ses Efektleri (SFX & Video Foley)** ve **Stüdyo Ses Temizleme (`-14 LUFS`) + Whisper Altyazı Çıkarma**.
-  - **Ücretsiz & Anahtarsız Motorlar:** **Edge Neural TTS** (10 ses · hız & ton), **Cloudflare Deepgram Aura-1** (`/tts` · 12 konuşmacı), **Cloudflare Whisper Large v3 Turbo** (`/transcribe` · metin + WebVTT + Timeline altyazı), **HuggingFace ResembleAI Chatterbox** (duygu & ses klonlama), **HuggingFace MusicGen**, **HuggingFace MMAudio** (metin→SFX & video→ses foley), ayrıca çevrimdışı **6 atmosfer yatağı** ve **8 SFX efekti**.
-  - **BYOK (Doğrudan Resmi API):** **OpenAI `gpt-4o-mini-tts`** (`tts-1` yedekli), **Google Gemini `3.8 Flash TTS`** ve **Google Lyria 4** (`48 kHz` stereo AI müzik).
+  - **Hız, Uzunluk, Ses Şiddeti & Dinamik (Tüm Motorlarda):** Evrensel konuşma hızı (`0.50×–2.00×` + `0.7× / 0.85× / 1.0× / 1.25× / 1.5×` hızlı presetleri), `-15Hz..+15Hz` ton, hedef süreye sığdırma (`Oto / 1–120s`), Müzikte `3–180s` ve SFX'te `0.5–30s` özel süre sürgüsü, **`10–200%` (canlı dB göstergeli + `alimiter` klip korumalı) ses şiddeti**, **`Yumuşak / Dengeli / Güçlü`** vurgu/dinamik ve **`0.0–3.0s` giriş/çıkış yumuşatma**.
+  - **Ücretsiz & Anahtarsız Motorlar:** **Edge Neural TTS** (10 ses · yerel sinirsel hız & ton), **Cloudflare Deepgram Aura-1** (`/tts` · 12 konuşmacı), **Cloudflare Whisper Large v3 Turbo** (`/transcribe` · metin + WebVTT + Timeline altyazı), **HuggingFace ResembleAI Chatterbox** (duygu & ses klonlama), **HuggingFace MusicGen**, **HuggingFace MMAudio** (metin→SFX & video→ses foley), ayrıca çevrimdışı **6 atmosfer yatağı** ve **8 SFX efekti**.
+  - **BYOK (Doğrudan Resmi API):** **OpenAI `gpt-4o-mini-tts`** (`tts-1` yedekli · doğal `speed`), **Google Gemini `3.8 Flash TTS`** ve **Google Lyria 4** (`48 kHz` stereo AI müzik).
   - **Tek Tık Aktarım:** Canlı `#EA5A1C` ses dalga formu önizlemesi, `./outputs/audio/` kitaplığı ve tek tık **`→ Video Müziği`**, **`→ Timeline A2`**, **`→ Dudak Senkron`**, **`→ Timeline Altyazı`** bağlantıları.
 - **Galeri, Ayarlar, TR / EN & İnteraktif Rehber (Aktif)**:
   - `./outputs/` altındaki tüm fotoğraf ve videolar için filtreli ızgara, token korumalı HTTP `Range` oynatma ve ortak lightbox.
   - **5 Doğrudan Resmi BYOK sağlayıcı** için maskelenmiş (`sk-••••1234`) yerel kasa ve bağlantı testi (`Google Gemini`, `OpenAI`, `Kling AI`, `Cloudflare`, `HuggingFace`).
   - Tam **TR / EN** dil desteği, anlaşılır hata kartları ve ilk açılışta (veya üst bardaki **`? REHBER`** ile) başlayan **9 adımlı interaktif rehber**.
 - **3D & Oyun:** Yol haritası taslak ekranları.
+
+## Ücretsiz Kişisel Cloudflare Hesabınızı Bağlama (2 Dakika · Önerilen)
+
+Uygulama içindeki varsayılan anahtarsız Cloudflare proxy'si tüm kullanıcılar arasında **ortak günlük 10.000 Neurons ücretsiz havuzu** paylaşır; 30+ aktif kullanıcı olduğunda ortak kota hızla dolabilir.
+
+Kendi tamamen izole günlük **10.000 Neurons (~57 FLUX.1 görsel, FLUX.2 düzenleme, Deepgram Aura-1 ses & Whisper altyazı)** kotanızı almak için uygulama içindeki **4 adımlı interaktif kurulum sihirbazını** açabilirsiniz (*kredi kartı gerekmez*):
+
+- Üstteki **ORTAK HAVUZ** bandındaki **`✦ Adım Adım Kişisel Kota Kur (2 dk)`** butonundan,
+- Üst bar'daki **`CF ORTAK`** göstergesinden,
+- Açılış bilgilendirme penceresinden, **Ayarlar → Cloudflare** kartından veya fotoğraf kota hata kartından açılır.
+- **Akıllı Doğrulama:** Cloudflare panel URL'sini olduğu gibi yapıştırdığınızda 32 karakterlik `Account ID` otomatik ayıklanır; token kaydetmeden önce hem `/user/tokens/verify` hem de `0-Neuron` Workers AI izni test edilir ve anahtar yalnızca cihazınızdaki şifreli kasada (`keyring`) saklanır.
 
 ## Güvenlik (BYOK)
 
@@ -63,11 +75,12 @@ python -m venv venv
 ├── characters.py          # Kalıcı Karakter Kilidi ve görsel tutarlılık yardımcıları
 ├── media_server.py        # 127.0.0.1 token korumalı HTTP Range (206) video/ses/görsel sunucusu
 ├── tests/
-│   └── test_studio01.py   # Otomatik unittest paketi (backend + ses + FFmpeg + UI/i18n sözleşmeleri)
+│   └── test_studio01.py   # 12 testlik otomatik unittest paketi (backend + ses + CF sihirbaz + UI/i18n sözleşmeleri)
 ├── ui/
-│   ├── index.html         # Sakin mat endüstriyel arayüz (TR/EN, Karakter Kilidi, 9 adımlı rehber)
+│   ├── index.html         # Sakin mat endüstriyel arayüz (TR/EN, Karakter Kilidi, 9 adımlı rehber, CF sihirbaz modalı)
 │   ├── pro_studio.js      # Timeline, proje yönetimi, Pro fotoğraf/video ve kota paneli denetleyicisi
-│   └── audio_studio.js    # Ses & Müzik Stüdyosu (4 mod, dalga formu, Whisper, kitaplık) denetleyicisi
+│   ├── audio_studio.js    # Ses & Müzik Stüdyosu (4 mod, hız/süre/şiddet/fade, dalga formu, Whisper, kitaplık)
+│   └── cf_wizard.js       # 4 adımlı interaktif Cloudflare kişisel ücretsiz kota kurulum sihirbazı
 ├── cloudflare-worker/     # Ücretsiz Cloudflare Workers AI proxy'si (worker.js)
 ├── docs/
 │   └── STUDIO-01_HANDOFF.md
