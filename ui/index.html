@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STUDIO-01 — Yerel AI Stüdyo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#111111',
+            panel: '#181818',
+            line: '#262626',
+            ink: '#F3F3F3',
+            muted: '#888888',
+            accent: '#FF4F00',
+          },
+          fontFamily: {
+            sans: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111111;
+      --panel: #181818;
+      --line: #262626;
+      --ink: #F3F3F3;
+      --muted: #888888;
+      --accent: #FF4F00;
+      --ok: #22C55E;
+      --err: #EF4444;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .dot-grid {
+      background-color: var(--bg);
+      background-image: radial-gradient(#262626 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    .blueprint-grid {
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(to right, rgba(38, 38, 38, 0.55) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(38, 38, 38, 0.55) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    /* Tactile scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #111111;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2c2c2c;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #404040;
+    }
+
+    /* Flat industrial focus */
+    textarea:focus,
+    input:focus,
+    select:focus,
+    button:focus-visible {
+      outline: 1px solid var(--accent);
+      outline-offset: 0px;
+    }
+
+    .dock-btn {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      color: #888888;
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+    }
+    .dock-btn:hover {
+      color: #F3F3F3;
+      background: #1e1e1e;
+    }
+    .dock-btn.active {
+      color: #F3F3F3;
+      background: #222222;
+      border-color: #363636;
+    }
+    .dock-btn.active::after {
+      content: '';
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 2px;
+      height: 2px;
+      background: var(--accent);
+    }
+
+    .ratio-btn {
+      border: 1px solid #262626;
+      background: #111111;
+      color: #888888;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      padding: 9px 0;
+      cursor: pointer;
+      transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+    }
+    .ratio-btn:hover {
+      color: #F3F3F3;
+      border-color: #404040;
+    }
+    .ratio-btn.active {
+      border-color: var(--accent);
+      color: #F3F3F3;
+      background: rgba(255, 79, 0, 0.10);
+    }
+
+    /* Native dialog styling */
+    dialog#lightbox {
+      padding: 0;
+      border: 1px solid #333333;
+      background: #141414;
+      color: #F3F3F3;
+      max-width: min(92vw, 1200px);
+      max-height: 92vh;
+      width: auto;
+    }
+    dialog#lightbox::backdrop {
+      background: rgba(0, 0, 0, 0.82);
+    }
+
+    @keyframes pulse-bar {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(300%); }
+    }
+    .loader-bar {
+      width: 35%;
+      height: 2px;
+      background: var(--accent);
+      animation: pulse-bar 1.2s ease-in-out infinite;
+    }
+
+    @keyframes blink-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    .pulse-dot {
+      animation: blink-dot 1.4s ease-in-out infinite;
+    }
+
+    .tab-view {
+      display: none;
+      height: 100%;
+      width: 100%;
+    }
+    .tab-view.active {
+      display: flex;
+    }
+  </style>
+</head>
+<body class="bg-bg text-ink flex flex-col h-screen w-screen overflow-hidden select-none">
+
+  <!-- TOP STATUS BAR (40px) -->
+  <header class="h-[40px] shrink-0 bg-panel border-b border-line px-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-2.5 h-2.5 bg-accent"></span>
+        <span class="font-semibold tracking-[0.12em] text-xs uppercase text-ink">STUDIO-01</span>
+      </div>
+      <span class="h-3.5 w-[1px] bg-line"></span>
+      <span class="font-mono text-[10px] tracking-[0.1em] uppercase text-muted">BYOK // YEREL</span>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <span id="header-vault-backend" class="hidden sm:inline font-mono text-[10px] text-muted border border-line bg-bg px-2 py-0.5 uppercase tracking-wider">
+        KEYRING
+      </span>
+      <div class="flex items-center gap-2 font-mono text-[11px] text-ink" title="Yerel API anahtar kasası aktif">
+        <span id="vault-dot" class="inline-block w-2 h-2 rounded-full bg-[#22C55E]"></span>
+        <span id="vault-status-text">Yerel Kasa Aktif</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 min-h-0 relative overflow-hidden">
+
+    <!-- TAB 1: FOTOĞRAF (30% LEFT CONTROL / 70% RIGHT DOT-GRID CANVAS) -->
+    <section id="tab-photo" class="tab-view active flex-row">
+      <!-- Left Narrow Control Panel (30%) -->
+      <aside class="w-[30%] min-w-[300px] max-w-[440px] bg-panel border-r border-line flex flex-col h-full">
+        <div class="px-5 pt-4 pb-3 border-b border-line flex items-center justify-between">
+          <div>
+            <p class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">MOD-01 // GÖRSEL</p>
+            <h1 class="text-base font-semibold tracking-tight mt-0.5">Fotoğraf Üretimi</h1>
+          </div>
+          <span class="font-mono text-[10px] text-accent border border-accent/40 px-1.5 py-0.5 uppercase">AKTİF</span>
+        </div>
+
+        <div class="flex-1 overflow-y-auto px-5 py-4 space-y-5 pb-24">
+          <!-- Prompt -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label for="prompt-input" class="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">
+                Prompt
+              </label>
+              <span class="font-mono text-[10px] text-muted">Ctrl + Enter</span>
+            </div>
+            <textarea
+              id="prompt-input"
+              rows="6"
+              placeholder="Örn: matte black industrial synthesizer on dark concrete desk, studio rim lighting, sharp focus, 35mm lens..."
+              class="w-full bg-bg border border-line text-ink font-mono text-[12px] leading-relaxed p-3 resize-none placeholder:text-[#525252] select-text"
+            ></textarea>
+          </div>
+
+          <!-- Aspect Ratio -->
+          <div>
+            <label class="block font-mono text-[11px] uppercase tracking-[0.1em] text-muted mb-2">
+              En-Boy Oranı
+            </label>
+            <div class="grid grid-cols-3 gap-2" id="ratio-group">
+              <button type="button" data-ratio="1:1" class="ratio-btn active">1:1</button>
+              <button type="button" data-ratio="16:9" class="ratio-btn">16:9</button>
+              <button type="button" data-ratio="9:16" class="ratio-btn">9:16</button>
+            </div>
+          </div>
+
+          <!-- Model Selector -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label for="model-select" class="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">
+                Model
+              </label>
+              <button
+                type="button"
+                id="btn-goto-keys"
+                class="font-mono text-[10px] text-accent hover:underline cursor-pointer bg-transparent border-0 p-0"
+              >
+                Anahtar Ekle →
+              </button>
+            </div>
+            <select
+              id="model-select"
+              class="w-full bg-bg border border-line text-ink font-mono text-[12px] px-3 py-2.5 cursor-pointer"
+            >
+              <option value="pollinations">Pollinations.ai — Flux (Ücretsiz)</option>
+            </select>
+            <p id="model-hint" class="font-mono text-[10px] text-muted mt-1.5">
+              Varsayılan servis anahtar gerektirmez.
+            </p>
+          </div>
+
+          <!-- Generate Button -->
+          <div class="pt-1">
+            <button
+              type="button"
+              id="btn-generate"
+              class="w-full bg-accent hover:bg-[#e54700] active:bg-[#cc3f00] text-[#111111] font-mono font-semibold text-xs uppercase tracking-[0.16em] py-3 border border-accent cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                <polygon points="5 3 19 12 5 21 5 3"></polygon>
+              </svg>
+              <span id="btn-generate-label">ÜRET</span>
+            </button>
+          </div>
+
+          <!-- Error Box -->
+          <div id="gen-error" class="hidden border border-[#EF4444]/60 bg-[#EF4444]/10 p-3 font-mono text-[11px] text-[#FCA5A5] leading-relaxed select-text"></div>
+
+          <!-- Telemetry Strip -->
+          <div class="border border-line bg-bg p-3 space-y-1.5 font-mono text-[10px]">
+            <div class="flex justify-between">
+              <span class="text-muted">DURUM</span>
+              <span id="telemetry-state" class="text-ink">HAZIR</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-muted">ÇÖZÜNÜRLÜK</span>
+              <span id="telemetry-res" class="text-ink">1024 × 1024</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-muted">SÜRE</span>
+              <span id="telemetry-time" class="text-ink">—</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-muted">ÇIKTI DİZİNİ</span>
+              <span class="text-ink">./outputs/images/</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Wide Studio Canvas (70%) -->
+      <div class="flex-1 min-w-0 dot-grid relative flex flex-col h-full">
+        <!-- Canvas Top Action Bar -->
+        <div class="h-10 shrink-0 border-b border-line bg-bg/90 px-4 flex items-center justify-between font-mono text-[11px]">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="text-muted uppercase tracking-wider shrink-0">TUVAL</span>
+            <span id="canvas-filename" class="text-ink truncate">—</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              id="btn-zoom-current"
+              disabled
+              class="border border-line bg-panel hover:border-[#444444] text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+            >
+              Büyüt
+            </button>
+            <button
+              type="button"
+              id="btn-open-current"
+              class="border border-line bg-panel hover:border-accent text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer"
+            >
+              Klasörde Aç
+            </button>
+          </div>
+        </div>
+
+        <!-- Canvas Center Stage -->
+        <div class="flex-1 min-h-0 flex items-center justify-center p-6 pb-24 overflow-hidden">
+          <!-- Empty State -->
+          <div id="canvas-empty" class="flex flex-col items-center justify-center text-center max-w-xs">
+            <div class="w-14 h-14 border border-line bg-panel flex items-center justify-center mb-4">
+              <svg class="w-6 h-6 text-[#555555]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </div>
+            <p class="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">TUVAL BOŞ</p>
+            <p class="text-xs text-[#666666] mt-1.5 leading-relaxed">
+              Sol panelden bir prompt yazıp <span class="text-ink font-mono">ÜRET</span> butonuna basın.
+            </p>
+          </div>
+
+          <!-- Loading State -->
+          <div id="canvas-loading" class="hidden flex-col items-center justify-center w-full max-w-sm border border-line bg-panel p-6">
+            <div class="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-ink mb-3">
+              <span class="w-2 h-2 bg-accent pulse-dot"></span>
+              <span>ÜRETİLİYOR</span>
+            </div>
+            <div class="w-full h-[2px] bg-line overflow-hidden mb-3">
+              <div class="loader-bar"></div>
+            </div>
+            <p id="loading-timer" class="font-mono text-xs text-muted">0.0s</p>
+          </div>
+
+          <!-- Result Image Frame -->
+          <div id="canvas-result" class="hidden flex-col items-center justify-center max-h-full max-w-full">
+            <div class="border border-line bg-panel p-2 max-h-full max-w-full flex items-center justify-center">
+              <img
+                id="result-image"
+                alt="Üretilen görsel"
+                class="max-h-[calc(100vh-220px)] max-w-full object-contain block cursor-zoom-in"
+              />
+            </div>
+            <div id="result-meta" class="font-mono text-[10px] text-muted mt-2 tracking-wide"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: GALERİ -->
+    <section id="tab-gallery" class="tab-view flex-col bg-bg overflow-hidden">
+      <div class="h-14 shrink-0 border-b border-line bg-panel px-6 flex items-center justify-between">
+        <div>
+          <p class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">ARŞİV // ./outputs/</p>
+          <h2 class="text-base font-semibold tracking-tight">Galeri</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="gallery-count" class="font-mono text-[11px] text-muted mr-2">0 görsel</span>
+          <button
+            type="button"
+            id="btn-gallery-refresh"
+            class="border border-line bg-bg hover:border-[#444444] text-ink font-mono text-[11px] uppercase tracking-wider px-3 py-1.5 cursor-pointer"
+          >
+            Yenile
+          </button>
+          <button
+            type="button"
+            id="btn-gallery-folder"
+            class="border border-line bg-bg hover:border-accent text-ink font-mono text-[11px] uppercase tracking-wider px-3 py-1.5 cursor-pointer"
+          >
+            Klasörde Aç
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-6 pb-28">
+        <div id="gallery-empty" class="hidden h-64 border border-dashed border-line flex flex-col items-center justify-center text-center">
+          <p class="font-mono text-xs uppercase tracking-[0.12em] text-muted">HENÜZ GÖRSEL YOK</p>
+          <p class="text-xs text-[#666666] mt-1">Ürettiğiniz görseller burada otomatik listelenecektir.</p>
+        </div>
+        <div id="gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: AYARLAR -->
+    <section id="tab-settings" class="tab-view flex-col bg-bg overflow-hidden">
+      <div class="h-14 shrink-0 border-b border-line bg-panel px-6 flex items-center justify-between">
+        <div>
+          <p class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">BYOK // GÜVENLİK</p>
+          <h2 class="text-base font-semibold tracking-tight">API Anahtar Kasası</h2>
+        </div>
+        <div id="settings-vault-badge" class="font-mono text-[11px] text-ink border border-line bg-bg px-3 py-1">
+          OS Şifreli Kasa
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-6 pb-28">
+        <div class="max-w-4xl mx-auto space-y-5">
+          <!-- Info banner -->
+          <div class="border border-line bg-panel p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <p class="font-mono text-[11px] uppercase tracking-[0.1em] text-ink">Yerel Depolama Garantisi</p>
+              <p class="text-xs text-muted mt-1 leading-relaxed">
+                Anahtarlarınız işletim sisteminin şifreli kasasında (<span class="font-mono text-ink">keyring</span>) saklanır.
+                Arayüze yalnızca maskelenmiş hali (<span class="font-mono text-ink">sk-••••1234</span>) gönderilir.
+              </p>
+            </div>
+            <span class="font-mono text-[10px] uppercase tracking-wider text-[#22C55E] border border-[#22C55E]/40 px-2.5 py-1 shrink-0 self-start sm:self-center">
+              Sadece Yerel
+            </span>
+          </div>
+
+          <!-- Provider Cards -->
+          <div id="providers-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: VIDEO PLACEHOLDER -->
+    <section id="tab-video" class="tab-view flex-col blueprint-grid items-center justify-center p-6 pb-24">
+      <div class="border border-line bg-panel max-w-md w-full p-7">
+        <div class="flex items-center justify-between mb-5">
+          <span class="font-mono text-[10px] tracking-[0.14em] uppercase text-muted">MOD-02 // VIDEO</span>
+          <span class="font-mono text-[10px] uppercase tracking-wider text-accent border border-accent/40 px-2 py-0.5">YOL HARİTASI</span>
+        </div>
+        <h2 class="text-xl font-semibold tracking-tight">Modül Hazırlanıyor</h2>
+        <p class="text-sm text-muted mt-2 leading-relaxed">
+          Görselden videoya ve metinden videoya üretim hattı bir sonraki sürümde aktif olacak.
+        </p>
+        <div class="border-t border-line mt-5 pt-4 flex flex-wrap gap-2 font-mono text-[10px] text-muted">
+          <span class="border border-line bg-bg px-2 py-1">IMAGE-TO-VIDEO</span>
+          <span class="border border-line bg-bg px-2 py-1">KEYFRAMES</span>
+          <span class="border border-line bg-bg px-2 py-1">MP4 EXPORT</span>
+        </div>
+        <button
+          type="button"
+          data-jump="photo"
+          class="mt-6 w-full border border-line bg-bg hover:border-accent text-ink font-mono text-[11px] uppercase tracking-[0.12em] py-2.5 cursor-pointer"
+        >
+          Fotoğraf Stüdyosuna Dön
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 5: 3D PLACEHOLDER -->
+    <section id="tab-3d" class="tab-view flex-col blueprint-grid items-center justify-center p-6 pb-24">
+      <div class="border border-line bg-panel max-w-md w-full p-7">
+        <div class="flex items-center justify-between mb-5">
+          <span class="font-mono text-[10px] tracking-[0.14em] uppercase text-muted">MOD-03 // 3D</span>
+          <span class="font-mono text-[10px] uppercase tracking-wider text-accent border border-accent/40 px-2 py-0.5">YOL HARİTASI</span>
+        </div>
+        <h2 class="text-xl font-semibold tracking-tight">Modül Hazırlanıyor</h2>
+        <p class="text-sm text-muted mt-2 leading-relaxed">
+          Tek görselden veya metinden PBR dokulu GLB/OBJ 3D model üretim modülü hazırlanıyor.
+        </p>
+        <div class="border-t border-line mt-5 pt-4 flex flex-wrap gap-2 font-mono text-[10px] text-muted">
+          <span class="border border-line bg-bg px-2 py-1">MESH GEN</span>
+          <span class="border border-line bg-bg px-2 py-1">PBR TEXTURES</span>
+          <span class="border border-line bg-bg px-2 py-1">GLB / OBJ</span>
+        </div>
+        <button
+          type="button"
+          data-jump="photo"
+          class="mt-6 w-full border border-line bg-bg hover:border-accent text-ink font-mono text-[11px] uppercase tracking-[0.12em] py-2.5 cursor-pointer"
+        >
+          Fotoğraf Stüdyosuna Dön
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 6: OYUN PLACEHOLDER -->
+    <section id="tab-game" class="tab-view flex-col blueprint-grid items-center justify-center p-6 pb-24">
+      <div class="border border-line bg-panel max-w-md w-full p-7">
+        <div class="flex items-center justify-between mb-5">
+          <span class="font-mono text-[10px] tracking-[0.14em] uppercase text-muted">MOD-04 // OYUN</span>
+          <span class="font-mono text-[10px] uppercase tracking-wider text-accent border border-accent/40 px-2 py-0.5">YOL HARİTASI</span>
+        </div>
+        <h2 class="text-xl font-semibold tracking-tight">Modül Hazırlanıyor</h2>
+        <p class="text-sm text-muted mt-2 leading-relaxed">
+          Sprite sheet, tilemap, konsept varlık ve oyun içi doku üretim araçları planlanıyor.
+        </p>
+        <div class="border-t border-line mt-5 pt-4 flex flex-wrap gap-2 font-mono text-[10px] text-muted">
+          <span class="border border-line bg-bg px-2 py-1">SPRITE SHEET</span>
+          <span class="border border-line bg-bg px-2 py-1">TILEMAPS</span>
+          <span class="border border-line bg-bg px-2 py-1">UI ASSETS</span>
+        </div>
+        <button
+          type="button"
+          data-jump="photo"
+          class="mt-6 w-full border border-line bg-bg hover:border-accent text-ink font-mono text-[11px] uppercase tracking-[0.12em] py-2.5 cursor-pointer"
+        >
+          Fotoğraf Stüdyosuna Dön
+        </button>
+      </div>
+    </section>
+
+    <!-- BOTTOM FLOATING DOCK -->
+    <nav
+      aria-label="Ana Modüller"
+      class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-panel/95 border border-line px-1.5 py-1 flex items-center gap-0.5"
+    >
+      <button type="button" class="dock-btn active" data-tab="photo">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="3" y="3" width="18" height="18"></rect>
+          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+          <polyline points="21 15 16 10 5 21"></polyline>
+        </svg>
+        <span>Fotoğraf</span>
+      </button>
+
+      <button type="button" class="dock-btn" data-tab="video">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <polygon points="23 7 16 12 23 17 23 7"></polygon>
+          <rect x="1" y="5" width="15" height="14"></rect>
+        </svg>
+        <span>Video</span>
+      </button>
+
+      <button type="button" class="dock-btn" data-tab="3d">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"></path>
+          <polyline points="3 7 12 12 21 7"></polyline>
+          <line x1="12" y1="22" x2="12" y2="12"></line>
+        </svg>
+        <span>3D</span>
+      </button>
+
+      <button type="button" class="dock-btn" data-tab="game">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="2" y="6" width="20" height="12"></rect>
+          <line x1="6" y1="12" x2="10" y2="12"></line>
+          <line x1="8" y1="10" x2="8" y2="14"></line>
+          <circle cx="15.5" cy="11" r="1"></circle>
+          <circle cx="17.5" cy="13" r="1"></circle>
+        </svg>
+        <span>Oyun</span>
+      </button>
+
+      <span class="w-[1px] h-5 bg-line mx-1"></span>
+
+      <button type="button" class="dock-btn" data-tab="gallery">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="3" y="3" width="7" height="7"></rect>
+          <rect x="14" y="3" width="7" height="7"></rect>
+          <rect x="14" y="14" width="7" height="7"></rect>
+          <rect x="3" y="14" width="7" height="7"></rect>
+        </svg>
+        <span>Galeri</span>
+      </button>
+
+      <button type="button" class="dock-btn" data-tab="settings">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-2 2-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21h-3v-.09A1.65 1.65 0 0 0 10 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06-2-2 .06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3v-3h.09A1.65 1.65 0 0 0 4.6 10a1.65 1.65 0 0 0-.33-1.82l-.06-.06 2-2 .06.06A1.65 1.65 0 0 0 8.09 6.5a1.65 1.65 0 0 0 1-1.51V4h3v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06 2 2-.06.06a1.65 1.65 0 0 0-.33 1.82V10c0 .66.39 1.26 1 1.51H21v3h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Ayarlar</span>
+      </button>
+    </nav>
+  </main>
+
+  <!-- LIGHTBOX PREVIEW DIALOG -->
+  <dialog id="lightbox">
+    <div class="flex flex-col max-h-[92vh]">
+      <div class="h-10 shrink-0 border-b border-line bg-panel px-4 flex items-center justify-between gap-4 font-mono text-[11px]">
+        <span id="lightbox-title" class="truncate text-ink">—</span>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            id="lightbox-open-folder"
+            class="border border-line bg-bg hover:border-accent text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer"
+          >
+            Klasörde Aç
+          </button>
+          <button
+            type="button"
+            id="lightbox-close"
+            class="border border-line bg-bg hover:border-[#555555] text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer"
+          >
+            Kapat
+          </button>
+        </div>
+      </div>
+      <div class="p-4 flex items-center justify-center overflow-auto bg-[#0d0d0d]">
+        <img id="lightbox-img" alt="Büyük önizleme" class="max-h-[78vh] max-w-[88vw] object-contain block" />
+      </div>
+      <div id="lightbox-meta" class="border-t border-line bg-panel px-4 py-2 font-mono text-[10px] text-muted"></div>
+    </div>
+  </dialog>
+
+  <script>
+    (() => {
+      const PROVIDER_META = [
+        { id: 'gemini', name: 'Google Gemini', model: 'Imagen 3', placeholder: 'AIza...' },
+        { id: 'openai', name: 'OpenAI', model: 'DALL-E 3', placeholder: 'sk-...' },
+        { id: 'fal', name: 'Fal.ai', model: 'FLUX.1 Schnell', placeholder: 'fal-key...' },
+        { id: 'huggingface', name: 'HuggingFace', model: 'FLUX.1 Schnell', placeholder: 'hf_...' },
+      ];
+
+      const RATIO_RES = {
+        '1:1': '1024 × 1024',
+        '16:9': '1280 × 720',
+        '9:16': '720 × 1280',
+      };
+
+      const state = {
+        api: null,
+        activeTab: 'photo',
+        aspectRatio: '1:1',
+        generating: false,
+        timerId: null,
+        startTime: 0,
+        currentImage: null,
+        lightboxPath: '',
+      };
+
+      // --- DOM helpers ---
+      const $ = (id) => document.getElementById(id);
+
+      function switchTab(tabId) {
+        state.activeTab = tabId;
+        document.querySelectorAll('.tab-view').forEach((el) => {
+          el.classList.toggle('active', el.id === `tab-${tabId}`);
+        });
+        document.querySelectorAll('.dock-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.tab === tabId);
+        });
+        if (tabId === 'gallery') {
+          loadGallery();
+        } else if (tabId === 'settings') {
+          loadKeys();
+        }
+      }
+
+      function applyStatus(status) {
+        if (!status || !status.vault) return;
+        const backendEl = $('header-vault-backend');
+        const settingsBadge = $('settings-vault-badge');
+        const dot = $('vault-dot');
+        const txt = $('vault-status-text');
+        const isKeyring = status.vault.backend === 'keyring';
+        backendEl.textContent = isKeyring ? 'KEYRING' : 'JSON YEDEK';
+        settingsBadge.textContent = status.vault.label || backendEl.textContent;
+        dot.style.backgroundColor = isKeyring ? '#22C55E' : '#F59E0B';
+        txt.textContent = 'Yerel Kasa Aktif';
+      }
+
+      function applyModels(models) {
+        const select = $('model-select');
+        const prev = select.value;
+        while (select.firstChild) select.removeChild(select.firstChild);
+
+        let fallbackValue = 'pollinations';
+        let prevStillEnabled = false;
+
+        (models || []).forEach((m) => {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = m.enabled ? m.label : `${m.label} — [Anahtar Gerekli]`;
+          opt.disabled = !m.enabled;
+          if (m.id === prev && m.enabled) prevStillEnabled = true;
+          if (m.id === 'pollinations' && m.enabled) fallbackValue = m.id;
+          select.appendChild(opt);
+        });
+
+        select.value = prevStillEnabled ? prev : fallbackValue;
+        updateModelHint();
+      }
+
+      function updateModelHint() {
+        const val = $('model-select').value;
+        const hint = $('model-hint');
+        if (val === 'pollinations') {
+          hint.textContent = 'Varsayılan servis anahtar gerektirmez.';
+        } else {
+          hint.textContent = 'Seçili model yerel kasadaki API anahtarınızla çalışır.';
+        }
+      }
+
+      function setError(message) {
+        const box = $('gen-error');
+        if (!message) {
+          box.textContent = '';
+          box.classList.add('hidden');
+          return;
+        }
+        box.textContent = message;
+        box.classList.remove('hidden');
+      }
+
+      function setCanvasMode(mode) {
+        $('canvas-empty').classList.toggle('hidden', mode !== 'empty');
+        $('canvas-loading').classList.toggle('hidden', mode !== 'loading');
+        $('canvas-loading').classList.toggle('flex', mode === 'loading');
+        $('canvas-result').classList.toggle('hidden', mode !== 'result');
+        $('canvas-result').classList.toggle('flex', mode === 'result');
+      }
+
+      async function handleGenerate() {
+        if (!state.api || state.generating) return;
+        const prompt = $('prompt-input').value.trim();
+        if (!prompt) {
+          setError('Lütfen bir prompt girin.');
+          $('prompt-input').focus();
+          return;
+        }
+
+        setError('');
+        state.generating = true;
+        $('btn-generate').disabled = true;
+        $('btn-generate-label').textContent = 'ÜRETİLİYOR...';
+        $('telemetry-state').textContent = 'İŞLENİYOR';
+        $('telemetry-time').textContent = '0.0s';
+        setCanvasMode('loading');
+
+        state.startTime = performance.now();
+        state.timerId = setInterval(() => {
+          const elapsed = ((performance.now() - state.startTime) / 1000).toFixed(1);
+          $('loading-timer').textContent = `${elapsed}s`;
+          $('telemetry-time').textContent = `${elapsed}s`;
+        }, 100);
+
+        try {
+          const modelId = $('model-select').value;
+          const res = await state.api.generate_image(prompt, state.aspectRatio, modelId);
+          if (!res || !res.ok) {
+            setError((res && res.error) || 'Görsel üretimi başarısız oldu.');
+            $('telemetry-state').textContent = 'HATA';
+            setCanvasMode(state.currentImage ? 'result' : 'empty');
+          } else {
+            state.currentImage = res;
+            $('result-image').src = res.data_url;
+            $('canvas-filename').textContent = res.filename;
+            $('result-meta').textContent = `${res.model_label} · ${res.width}×${res.height} · ${(res.elapsed_ms / 1000).toFixed(2)}s · ${res.size_kb} KB`;
+            $('telemetry-state').textContent = 'TAMAMLANDI';
+            $('telemetry-time').textContent = `${(res.elapsed_ms / 1000).toFixed(2)}s`;
+            $('btn-zoom-current').disabled = false;
+            setCanvasMode('result');
+          }
+        } catch (err) {
+          setError(`Beklenmeyen hata: ${err && err.message ? err.message : String(err)}`);
+          $('telemetry-state').textContent = 'HATA';
+          setCanvasMode(state.currentImage ? 'result' : 'empty');
+        } finally {
+          clearInterval(state.timerId);
+          state.timerId = null;
+          state.generating = false;
+          $('btn-generate').disabled = false;
+          $('btn-generate-label').textContent = 'ÜRET';
+        }
+      }
+
+      async function loadGallery() {
+        if (!state.api) return;
+        const grid = $('gallery-grid');
+        const empty = $('gallery-empty');
+        const count = $('gallery-count');
+
+        try {
+          const items = await state.api.list_gallery();
+          while (grid.firstChild) grid.removeChild(grid.firstChild);
+          count.textContent = `${items.length} görsel`;
+
+          if (!items.length) {
+            empty.classList.remove('hidden');
+            return;
+          }
+          empty.classList.add('hidden');
+
+          items.forEach((item) => {
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'group border border-line bg-panel hover:border-accent p-1.5 text-left cursor-pointer flex flex-col gap-2 transition-colors';
+
+            const imgWrap = document.createElement('div');
+            imgWrap.className = 'w-full aspect-square bg-bg overflow-hidden flex items-center justify-center border border-line';
+            const img = document.createElement('img');
+            img.src = item.data_url;
+            img.alt = item.filename;
+            img.className = 'w-full h-full object-cover block';
+            imgWrap.appendChild(img);
+
+            const meta = document.createElement('div');
+            meta.className = 'px-0.5 min-w-0';
+            const name = document.createElement('div');
+            name.className = 'font-mono text-[10px] text-ink truncate';
+            name.textContent = item.filename;
+            const info = document.createElement('div');
+            info.className = 'font-mono text-[9px] text-muted mt-0.5';
+            info.textContent = `${item.created_at} · ${item.size_kb} KB`;
+            meta.appendChild(name);
+            meta.appendChild(info);
+
+            card.appendChild(imgWrap);
+            card.appendChild(meta);
+            card.addEventListener('click', () => {
+              openLightbox(
+                item.data_url,
+                item.filename,
+                item.abs_path,
+                `${item.rel_path} · ${item.created_at} · ${item.size_kb} KB`
+              );
+            });
+            grid.appendChild(card);
+          });
+        } catch (err) {
+          console.error('Galeri yüklenemedi:', err);
+        }
+      }
+
+      function openLightbox(dataUrl, title, absPath, metaText) {
+        $('lightbox-img').src = dataUrl;
+        $('lightbox-title').textContent = title || 'Önizleme';
+        $('lightbox-meta').textContent = metaText || '';
+        state.lightboxPath = absPath || '';
+        const dlg = $('lightbox');
+        if (typeof dlg.showModal === 'function') {
+          dlg.showModal();
+        }
+      }
+
+      function renderProviders(keysMap) {
+        const container = $('providers-list');
+        while (container.firstChild) container.removeChild(container.firstChild);
+
+        PROVIDER_META.forEach((p) => {
+          const entry = (keysMap && keysMap[p.id]) || { configured: false, masked: '' };
+
+          const card = document.createElement('div');
+          card.className = 'border border-line bg-panel p-5 flex flex-col gap-3';
+
+          // Header
+          const header = document.createElement('div');
+          header.className = 'flex items-start justify-between gap-2';
+
+          const titleWrap = document.createElement('div');
+          const title = document.createElement('h3');
+          title.className = 'text-sm font-semibold text-ink';
+          title.textContent = p.name;
+          const sub = document.createElement('p');
+          sub.className = 'font-mono text-[10px] text-muted mt-0.5';
+          sub.textContent = p.model;
+          titleWrap.appendChild(title);
+          titleWrap.appendChild(sub);
+
+          const statusPill = document.createElement('span');
+          statusPill.className = entry.configured
+            ? 'font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 border border-[#22C55E]/40 text-[#22C55E]'
+            : 'font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 border border-line text-muted';
+          statusPill.textContent = entry.configured ? 'KAYITLI' : 'YOK';
+
+          header.appendChild(titleWrap);
+          header.appendChild(statusPill);
+          card.appendChild(header);
+
+          // Masked key display
+          const maskedRow = document.createElement('div');
+          maskedRow.className = 'border border-line bg-bg px-3 py-2 font-mono text-[11px] flex items-center justify-between';
+          const maskedLabel = document.createElement('span');
+          maskedLabel.className = 'text-muted text-[10px]';
+          maskedLabel.textContent = 'ANAHTAR';
+          const maskedVal = document.createElement('span');
+          maskedVal.className = entry.configured ? 'text-ink' : 'text-[#555555]';
+          maskedVal.textContent = entry.configured ? entry.masked : 'Tanımlı değil';
+          maskedRow.appendChild(maskedLabel);
+          maskedRow.appendChild(maskedVal);
+          card.appendChild(maskedRow);
+
+          // Input
+          const input = document.createElement('input');
+          input.type = 'password';
+          input.autocomplete = 'off';
+          input.placeholder = entry.configured ? 'Yeni anahtarla güncelle...' : p.placeholder;
+          input.className = 'w-full bg-bg border border-line text-ink font-mono text-[12px] px-3 py-2 placeholder:text-[#525252] select-text';
+          card.appendChild(input);
+
+          // Action buttons
+          const actions = document.createElement('div');
+          actions.className = 'flex items-center gap-2';
+
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'flex-1 bg-accent hover:bg-[#e54700] text-[#111111] font-mono font-semibold text-[11px] uppercase tracking-wider py-2 cursor-pointer border border-accent';
+          saveBtn.textContent = 'Kaydet';
+
+          const testBtn = document.createElement('button');
+          testBtn.type = 'button';
+          testBtn.className = 'border border-line bg-bg hover:border-[#444444] text-ink font-mono text-[11px] uppercase tracking-wider px-3 py-2 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed';
+          testBtn.textContent = 'Test';
+          testBtn.disabled = !entry.configured;
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'border border-line bg-bg hover:border-[#EF4444] hover:text-[#EF4444] text-muted font-mono text-[11px] uppercase tracking-wider px-3 py-2 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed';
+          delBtn.textContent = 'Sil';
+          delBtn.disabled = !entry.configured;
+
+          actions.appendChild(saveBtn);
+          actions.appendChild(testBtn);
+          actions.appendChild(delBtn);
+          card.appendChild(actions);
+
+          // Feedback line
+          const feedback = document.createElement('p');
+          feedback.className = 'font-mono text-[10px] min-h-[14px] text-muted';
+          card.appendChild(feedback);
+
+          saveBtn.addEventListener('click', async () => {
+            if (!state.api) return;
+            const raw = input.value.trim();
+            if (!raw) {
+              feedback.style.color = '#FCA5A5';
+              feedback.textContent = 'Lütfen geçerli bir anahtar girin.';
+              return;
+            }
+            saveBtn.disabled = true;
+            const res = await state.api.save_key(p.id, raw);
+            saveBtn.disabled = false;
+            if (res && res.ok) {
+              input.value = '';
+              applyModels(res.models);
+              applyStatus(res.status);
+              renderProviders(res.keys);
+            } else {
+              feedback.style.color = '#FCA5A5';
+              feedback.textContent = (res && res.error) || 'Kaydetme hatası.';
+            }
+          });
+
+          testBtn.addEventListener('click', async () => {
+            if (!state.api) return;
+            testBtn.disabled = true;
+            feedback.style.color = '#888888';
+            feedback.textContent = 'Bağlantı test ediliyor...';
+            const res = await state.api.test_key(p.id);
+            testBtn.disabled = false;
+            if (res && res.ok) {
+              feedback.style.color = '#22C55E';
+              feedback.textContent = res.message || 'Bağlantı başarılı.';
+            } else {
+              feedback.style.color = '#FCA5A5';
+              feedback.textContent = (res && res.message) || 'Bağlantı başarısız.';
+            }
+          });
+
+          delBtn.addEventListener('click', async () => {
+            if (!state.api) return;
+            delBtn.disabled = true;
+            const res = await state.api.delete_key(p.id);
+            if (res && res.ok) {
+              applyModels(res.models);
+              applyStatus(res.status);
+              renderProviders(res.keys);
+            }
+          });
+
+          container.appendChild(card);
+        });
+      }
+
+      async function loadKeys() {
+        if (!state.api) return;
+        const keys = await state.api.get_keys();
+        renderProviders(keys);
+      }
+
+      function bindUIEvents() {
+        document.querySelectorAll('.dock-btn').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        document.querySelectorAll('[data-jump]').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.jump));
+        });
+
+        $('btn-goto-keys').addEventListener('click', () => switchTab('settings'));
+
+        document.querySelectorAll('.ratio-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.aspectRatio = btn.dataset.ratio;
+            document.querySelectorAll('.ratio-btn').forEach((b) => {
+              b.classList.toggle('active', b === btn);
+            });
+            $('telemetry-res').textContent = RATIO_RES[state.aspectRatio] || '1024 × 1024';
+          });
+        });
+
+        $('model-select').addEventListener('change', updateModelHint);
+        $('btn-generate').addEventListener('click', handleGenerate);
+
+        $('prompt-input').addEventListener('keydown', (ev) => {
+          if (ev.ctrlKey && ev.key === 'Enter') {
+            ev.preventDefault();
+            handleGenerate();
+          }
+        });
+
+        $('btn-open-current').addEventListener('click', () => {
+          if (!state.api) return;
+          state.api.open_in_folder(state.currentImage ? state.currentImage.abs_path : '');
+        });
+
+        $('btn-zoom-current').addEventListener('click', () => {
+          if (!state.currentImage) return;
+          openLightbox(
+            state.currentImage.data_url,
+            state.currentImage.filename,
+            state.currentImage.abs_path,
+            `${state.currentImage.model_label} · ${state.currentImage.width}×${state.currentImage.height} · ${state.currentImage.size_kb} KB`
+          );
+        });
+
+        $('result-image').addEventListener('click', () => {
+          if (!state.currentImage) return;
+          $('btn-zoom-current').click();
+        });
+
+        $('btn-gallery-refresh').addEventListener('click', loadGallery);
+        $('btn-gallery-folder').addEventListener('click', () => {
+          if (state.api) state.api.open_in_folder('');
+        });
+
+        $('lightbox-close').addEventListener('click', () => $('lightbox').close());
+        $('lightbox-open-folder').addEventListener('click', () => {
+          if (state.api) state.api.open_in_folder(state.lightboxPath);
+        });
+        $('lightbox').addEventListener('click', (ev) => {
+          if (ev.target === $('lightbox')) $('lightbox').close();
+        });
+      }
+
+      async function initBridge() {
+        if (!window.pywebview || !window.pywebview.api) return;
+        state.api = window.pywebview.api;
+        try {
+          const [status, models, keys] = await Promise.all([
+            state.api.get_status(),
+            state.api.get_models(),
+            state.api.get_keys(),
+          ]);
+          applyStatus(status);
+          applyModels(models);
+          renderProviders(keys);
+        } catch (err) {
+          console.error('Başlatma hatası:', err);
+        }
+      }
+
+      bindUIEvents();
+      renderProviders({});
+
+      if (window.pywebview && window.pywebview.api) {
+        initBridge();
+      } else {
+        window.addEventListener('pywebviewready', initBridge);
+      }
+    })();
+  </script>
+</body>
+</html>
