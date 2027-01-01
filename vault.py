@@ -17,7 +17,7 @@ except ImportError:  # pragma: no cover - fallback when keyring is missing
 
 
 SERVICE_NAME = "studio01_byok_vault"
-PROVIDERS = ("gemini", "openai", "fal", "huggingface")
+PROVIDERS = ("gemini", "openai", "fal", "huggingface", "cloudflare")
 FALLBACK_FILE = Path(__file__).resolve().parent / ".vault_secret.json"
 
 
@@ -26,6 +26,14 @@ def mask_key(key: str) -> str:
     cleaned = (key or "").strip()
     if not cleaned:
         return ""
+    if cleaned.startswith(("http://", "https://")):
+        if len(cleaned) <= 42:
+            return cleaned
+        return f"{cleaned[:24]}…{cleaned[-14:]}"
+    if ":" in cleaned:
+        left, right = cleaned.split(":", 1)
+        if len(left) >= 4 and len(right) >= 4:
+            return f"{left[:4]}••••:••••{right[-4:]}"
     if len(cleaned) <= 8:
         return f"••••{cleaned[-2:]}"
     return f"{cleaned[:3]}••••{cleaned[-4:]}"
