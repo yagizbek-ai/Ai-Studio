@@ -15,8 +15,10 @@ import webview
 from generators import (
     IMAGES_DIR,
     OUTPUTS_DIR,
+    enhance_prompt as _enhance_prompt,
     generate_image as _generate_image,
     get_models as _get_models,
+    get_styles as _get_styles,
     test_provider_connection,
 )
 from vault import Vault
@@ -48,13 +50,54 @@ class StudioAPI:
     def get_models(self) -> list[dict[str, Any]]:
         return _get_models(self._vault)
 
+    def get_styles(self) -> list[dict[str, str]]:
+        return _get_styles()
+
+    def enhance_prompt(self, prompt: str, style_id: str = "none") -> dict[str, Any]:
+        return _enhance_prompt(prompt, style_id, self._vault)
+
     def generate_image(
         self,
         prompt: str,
         aspect_ratio: str = "1:1",
         model_id: str = "pollinations",
+        auto_translate: bool = True,
+        resolution: str = "medium",
+        reference_image_path: str = "",
+        style_id: str = "none",
+        mask_data_url: str = "",
     ) -> dict[str, Any]:
-        return _generate_image(prompt, aspect_ratio, model_id, self._vault)
+        return _generate_image(
+            prompt,
+            aspect_ratio,
+            model_id,
+            self._vault,
+            auto_translate=auto_translate,
+            resolution=resolution,
+            reference_image_path=reference_image_path,
+            style_id=style_id,
+            mask_data_url=mask_data_url,
+        )
+
+    def delete_image(self, path_str: str) -> dict[str, Any]:
+        if not path_str:
+            return {"ok": False, "error": "Silinecek dosya yolu belirtilmedi."}
+        outputs_root = OUTPUTS_DIR.resolve()
+        try:
+            candidate = Path(path_str).resolve()
+            # Security: only allow deleting image files inside ./outputs/
+            candidate.relative_to(outputs_root)
+        except (ValueError, OSError):
+            return {"ok": False, "error": "Geçersiz dosya yolu."}
+
+        if not candidate.is_file() or candidate.suffix.lower() not in IMAGE_EXTENSIONS:
+            return {"ok": False, "error": "Görsel dosyası bulunamadı."}
+
+        try:
+            candidate.unlink()
+            return {"ok": True, "deleted": candidate.name, "abs_path": str(candidate)}
+        except OSError as exc:
+            return {"ok": False, "error": f"Silme hatası: {exc}"}
 
     def list_gallery(self) -> list[dict[str, Any]]:
         if not OUTPUTS_DIR.exists():
