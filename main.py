@@ -18,6 +18,20 @@ from audio_engine import (
     AUDIO_EXTENSIONS,
     get_ambient_presets as _get_ambient_presets,
     get_voice_presets as _get_voice_presets,
+    probe_media_info,
+)
+from audio_studio import (
+    delete_audio as _delete_audio,
+    enhance_audio as _enhance_audio,
+    generate_music as _generate_music,
+    generate_sfx as _generate_sfx,
+    get_audio_engines as _get_audio_engines,
+    get_aura_speakers as _get_aura_speakers,
+    get_sfx_presets as _get_sfx_presets,
+    list_audio_library as _list_audio_library,
+    synthesize_speech as _synthesize_speech,
+    transcribe_audio as _transcribe_audio,
+    _generate_waveform_png as _build_audio_waveform_png,
 )
 from characters import (
     delete_character as _delete_character,
@@ -38,7 +52,37 @@ from generators import (
     test_provider_connection,
 )
 from media_server import LocalMediaServer
+from photo_tools import (
+    apply_background_color as _apply_background_color,
+    extract_pose_map as _extract_pose_map,
+    generate_image_batch as _generate_image_batch,
+    outpaint_image as _outpaint_image,
+    remove_background as _remove_background,
+    upscale_image as _upscale_image,
+)
+from projects_store import (
+    delete_project as _delete_project,
+    delete_prompt_preset as _delete_prompt_preset,
+    list_projects as _list_projects,
+    list_prompt_presets as _list_prompt_presets,
+    load_project as _load_project,
+    save_project as _save_project,
+    save_prompt_preset as _save_prompt_preset,
+)
+from timeline_studio import (
+    generate_audio_waveform as _generate_audio_waveform,
+    get_timeline_transitions as _get_timeline_transitions,
+    render_timeline as _render_timeline,
+)
+from usage_tracker import (
+    get_usage_summary as _get_usage_summary,
+    reset_usage as _reset_usage,
+)
 from vault import Vault
+from video_tools import (
+    lipsync_video as _lipsync_video,
+    upscale_video as _upscale_video,
+)
 from video_generators import (
     THUMBS_DIR,
     VIDEOS_DIR,
@@ -58,7 +102,7 @@ from youtube_studio import (
 BASE_DIR = Path(__file__).resolve().parent
 UI_FILE = BASE_DIR / "ui" / "index.html"
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
-VIDEO_EXTENSIONS = {".mp4", ".webm"}
+VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov"}
 
 
 class StudioAPI:
@@ -69,6 +113,7 @@ class StudioAPI:
         self._window: Any = None
         IMAGES_DIR.mkdir(parents=True, exist_ok=True)
         VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+        AUDIO_DIR.mkdir(parents=True, exist_ok=True)
         self._media_server = LocalMediaServer(OUTPUTS_DIR)
 
     def shutdown(self) -> None:
@@ -184,6 +229,7 @@ class StudioAPI:
             return {"ok": False, "error": f"Video kopyalanamadı: {exc}"}
 
         thumb_url = ensure_video_thumbnail(dest)
+        info = probe_media_info(dest)
         return {
             "ok": True,
             "media_type": "video",
@@ -192,6 +238,112 @@ class StudioAPI:
             "abs_path": str(dest),
             "video_url": self._media_server.url_for(dest),
             "thumb_data_url": thumb_url,
+            "width": int(info["width"]),
+            "height": int(info["height"]),
+            "duration": round(float(info["duration"]), 1) if info["duration"] > 0 else 0,
+            "has_audio": bool(info["has_audio"]),
+            "model": "upload",
+            "model_label": "Yüklenen Video",
+            "elapsed_ms": 0,
+            "size_kb": round(size_bytes / 1024, 1),
+            "size_mb": round(size_bytes / (1024 * 1024), 2),
+        }
+
+    def import_dropped_image(self, filename: str, data_url: str) -> dict[str, Any]:
+        """Decode and store a drag-and-dropped image inside ./outputs/images/."""
+        if not data_url:
+            return {"ok": False, "error": "Görsel verisi boş."}
+        payload = data_url.split(",", 1)[1] if "," in data_url and data_url.lstrip().startswith("data:") else data_url
+        try:
+            raw = base64.b64decode(payload, validate=False)
+        except Exception as exc:
+            return {"ok": False, "error": f"Görsel çözümlenemedi: {exc}"}
+
+        if len(raw) < 64:
+            return {"ok": False, "error": "Seçilen dosya geçerli bir görsel değil."}
+        if len(raw) > 25 * 1024 * 1024:
+            return {"ok": False, "error": "Fotoğraf dosyası çok büyük (en fazla 25 MB)."}
+
+        width, height = 0, 0
+        try:
+            import io
+            from PIL import Image
+
+            with Image.open(io.BytesIO(raw)) as im:
+                width, height = im.size
+        except Exception:
+            return {"ok": False, "error": "Desteklenen bir fotoğraf (PNG, JPG, WEBP) bırakın."}
+
+        ext, mime_type = _detect_image_format(raw)
+        IMAGES_DIR.mkdir(parents=True, exist_ok=True)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        stem = Path(filename or "drop").stem
+        out_name = f"{timestamp}_drop_{_slugify(stem, max_len=24)}_{uuid.uuid4().hex[:4]}.{ext}"
+        dest = IMAGES_DIR / out_name
+        dest.write_bytes(raw)
+
+        b64 = base64.b64encode(raw).decode("ascii")
+        return {
+            "ok": True,
+            "filename": out_name,
+            "rel_path": f"outputs/images/{out_name}",
+            "abs_path": str(dest),
+            "data_url": f"data:{mime_type};base64,{b64}",
+            "width": width,
+            "height": height,
+            "model": "upload",
+            "model_label": "Yüklenen Fotoğraf",
+            "elapsed_ms": 0,
+            "size_kb": round(len(raw) / 1024, 1),
+            "edited": False,
+            "masked": False,
+            "translated": False,
+        }
+
+    def import_dropped_video(self, filename: str, b64_data: str) -> dict[str, Any]:
+        """Decode and store a drag-and-dropped video (<=35 MB) inside ./outputs/videos/."""
+        ext = Path(filename or "").suffix.lower()
+        if ext not in VIDEO_EXTENSIONS:
+            return {"ok": False, "error": "Lütfen geçerli bir MP4, WEBM veya MOV dosyası bırakın."}
+        if not b64_data:
+            return {"ok": False, "error": "Video verisi boş."}
+
+        payload = b64_data.split(",", 1)[1] if "," in b64_data and b64_data.lstrip().startswith("data:") else b64_data
+        try:
+            raw = base64.b64decode(payload, validate=False)
+        except Exception as exc:
+            return {"ok": False, "error": f"Video çözümlenemedi: {exc}"}
+
+        if len(raw) < 1024:
+            return {"ok": False, "error": "Seçilen video geçerli değil veya boş."}
+        if len(raw) > 35 * 1024 * 1024:
+            return {"ok": False, "error": "Video 35 MB üstünde — lütfen ↑ Video Yükle butonunu kullanın."}
+
+        VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        stem = Path(filename or "video").stem
+        out_name = f"{timestamp}_drop_{_slugify(stem, max_len=24)}_{uuid.uuid4().hex[:4]}{ext}"
+        dest = VIDEOS_DIR / out_name
+        dest.write_bytes(raw)
+
+        thumb_url = ensure_video_thumbnail(dest)
+        info = probe_media_info(dest)
+        size_bytes = len(raw)
+        return {
+            "ok": True,
+            "media_type": "video",
+            "filename": out_name,
+            "rel_path": f"outputs/videos/{out_name}",
+            "abs_path": str(dest),
+            "video_url": self._media_server.url_for(dest),
+            "thumb_data_url": thumb_url,
+            "width": int(info["width"]),
+            "height": int(info["height"]),
+            "duration": round(float(info["duration"]), 1) if info["duration"] > 0 else 0,
+            "has_audio": bool(info["has_audio"]),
+            "model": "upload",
+            "model_label": "Yüklenen Video",
+            "elapsed_ms": 0,
             "size_kb": round(size_bytes / 1024, 1),
             "size_mb": round(size_bytes / (1024 * 1024), 2),
         }
@@ -210,7 +362,7 @@ class StudioAPI:
         masked = self._vault.list_masked_keys()
         configured_count = sum(1 for item in masked.values() if item["configured"])
         return {
-            "app_name": "STUDIO-01",
+            "app_name": "Prometheus",
             "version": "0.1.0",
             "vault": self._vault.get_backend_info(),
             "configured_count": configured_count,
@@ -475,6 +627,51 @@ class StudioAPI:
         except OSError as exc:
             return {"ok": False, "error": f"Silme hatası: {exc}"}
 
+    def list_videos(self) -> list[dict[str, Any]]:
+        """Fast video-only listing (no image base64 reads) with duration/dims for Timeline Media Bin."""
+        if not OUTPUTS_DIR.exists():
+            return []
+
+        items: list[tuple[float, Path]] = []
+        for path in OUTPUTS_DIR.rglob("*"):
+            if ".thumbs" in path.parts or ".characters" in path.parts or ".projects" in path.parts:
+                continue
+            if path.is_file() and path.suffix.lower() in VIDEO_EXTENSIONS:
+                try:
+                    mtime = path.stat().st_mtime
+                except OSError:
+                    continue
+                items.append((mtime, path))
+
+        items.sort(key=lambda pair: pair[0], reverse=True)
+        videos: list[dict[str, Any]] = []
+        for mtime, path in items[:80]:
+            try:
+                stat = path.stat()
+                rel = path.relative_to(BASE_DIR).as_posix()
+                created_at = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M")
+                info = probe_media_info(path)
+                videos.append(
+                    {
+                        "media_type": "video",
+                        "filename": path.name,
+                        "rel_path": rel,
+                        "abs_path": str(path),
+                        "duration": round(float(info.get("duration") or 0.0), 2),
+                        "width": int(info.get("width") or 0),
+                        "height": int(info.get("height") or 0),
+                        "has_audio": bool(info.get("has_audio")),
+                        "size_kb": round(stat.st_size / 1024, 1),
+                        "size_mb": round(stat.st_size / (1024 * 1024), 2),
+                        "created_at": created_at,
+                        "video_url": self._media_server.url_for(path),
+                        "thumb_data_url": ensure_video_thumbnail(path),
+                    }
+                )
+            except OSError:
+                continue
+        return videos
+
     def list_gallery(self) -> list[dict[str, Any]]:
         if not OUTPUTS_DIR.exists():
             return []
@@ -482,7 +679,7 @@ class StudioAPI:
         items: list[tuple[float, Path]] = []
         allowed = IMAGE_EXTENSIONS | VIDEO_EXTENSIONS
         for path in OUTPUTS_DIR.rglob("*"):
-            if ".thumbs" in path.parts or ".characters" in path.parts:
+            if ".thumbs" in path.parts or ".characters" in path.parts or ".projects" in path.parts:
                 continue
             if path.is_file() and path.suffix.lower() in allowed:
                 try:
@@ -545,6 +742,9 @@ class StudioAPI:
         if path_str == "videos":
             target = VIDEOS_DIR.resolve()
             select_file = False
+        elif path_str == "audio":
+            target = AUDIO_DIR.resolve()
+            select_file = False
         elif path_str:
             try:
                 candidate = Path(path_str).resolve()
@@ -581,6 +781,7 @@ class StudioAPI:
         res["keys"] = self._vault.list_masked_keys()
         res["models"] = _get_models(self._vault)
         res["video_models"] = _get_video_models(self._vault)
+        res["audio_engines"] = _get_audio_engines(self._vault)
         res["status"] = self.get_status()
         return res
 
@@ -589,11 +790,357 @@ class StudioAPI:
         res["keys"] = self._vault.list_masked_keys()
         res["models"] = _get_models(self._vault)
         res["video_models"] = _get_video_models(self._vault)
+        res["audio_engines"] = _get_audio_engines(self._vault)
         res["status"] = self.get_status()
         return res
 
     def test_key(self, provider: str) -> dict[str, Any]:
         return test_provider_connection(provider, self._vault)
+
+    # --- Pro Photo Tools ---
+
+    def generate_image_batch(
+        self,
+        prompt: str,
+        aspect_ratio: str = "1:1",
+        model_id: str = "cloudflare_flux",
+        count: int = 4,
+        auto_translate: bool = True,
+        resolution: str = "medium",
+        style_id: str = "none",
+        platform_id: str = "custom",
+        pose_ref_path: str = "",
+    ) -> dict[str, Any]:
+        return _generate_image_batch(
+            prompt=prompt,
+            aspect_ratio=aspect_ratio,
+            model_id=model_id,
+            vault=self._vault,
+            count=count,
+            auto_translate=auto_translate,
+            resolution=resolution,
+            style_id=style_id,
+            platform_id=platform_id,
+            pose_ref_path=pose_ref_path,
+        )
+
+    def remove_background(self, path_str: str, prefer_ai: bool = True) -> dict[str, Any]:
+        return _remove_background(path_str, vault=self._vault, prefer_ai=prefer_ai)
+
+    def apply_background_color(self, path_str: str, bg_mode: str = "white") -> dict[str, Any]:
+        return _apply_background_color(path_str, bg_mode=bg_mode)
+
+    def upscale_image(self, path_str: str, scale: int = 2, mode: str = "studio") -> dict[str, Any]:
+        return _upscale_image(path_str, scale=scale, mode=mode, vault=self._vault)
+
+    def outpaint_image(
+        self,
+        path_str: str,
+        direction: str = "all",
+        expand_pct: int = 25,
+        prompt: str = "",
+        model_id: str = "cloudflare_flux",
+    ) -> dict[str, Any]:
+        return _outpaint_image(
+            path_str,
+            direction=direction,
+            expand_pct=expand_pct,
+            prompt=prompt,
+            model_id=model_id,
+            vault=self._vault,
+        )
+
+    def extract_pose_map(self, path_str: str) -> dict[str, Any]:
+        return _extract_pose_map(path_str)
+
+    # --- Multi-Track Timeline Editor ---
+
+    def get_timeline_transitions(self) -> list[dict[str, str]]:
+        return _get_timeline_transitions()
+
+    def generate_audio_waveform(self, path_str: str) -> dict[str, Any]:
+        return _generate_audio_waveform(path_str)
+
+    def render_timeline(
+        self,
+        clips: list[dict[str, Any]],
+        captions: list[dict[str, Any]] | None = None,
+        audio_cfg: dict[str, Any] | None = None,
+        aspect_ratio: str = "16:9",
+        resolution: str = "1080p",
+        title: str = "",
+        audio_tracks: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        res = _render_timeline(
+            clips=clips,
+            captions=captions,
+            audio_cfg=audio_cfg,
+            aspect_ratio=aspect_ratio,
+            resolution=resolution,
+            title=title,
+            vault=self._vault,
+            audio_tracks=audio_tracks,
+        )
+        if res.get("ok") and res.get("abs_path"):
+            res["video_url"] = self._media_server.url_for(Path(res["abs_path"]))
+        return res
+
+    # --- Advanced Video Tools ---
+
+    def upscale_video(self, path_str: str, target: str = "4k", fps_mode: str = "keep") -> dict[str, Any]:
+        res = _upscale_video(path_str, target=target, fps_mode=fps_mode, vault=self._vault)
+        if res.get("ok") and res.get("abs_path"):
+            res["video_url"] = self._media_server.url_for(Path(res["abs_path"]))
+        return res
+
+    def lipsync_video(
+        self,
+        source_path: str,
+        voice_id: str = "tr-TR-AhmetNeural",
+        speech_text: str = "",
+        audio_path: str = "",
+        fallback_local: bool = True,
+    ) -> dict[str, Any]:
+        res = _lipsync_video(
+            source_path=source_path,
+            voice_id=voice_id,
+            speech_text=speech_text,
+            audio_path=audio_path,
+            fallback_local=fallback_local,
+            vault=self._vault,
+        )
+        if res.get("ok") and res.get("abs_path"):
+            res["video_url"] = self._media_server.url_for(Path(res["abs_path"]))
+        return res
+
+    # --- Projects & Prompt Library ---
+
+    def list_projects(self) -> list[dict[str, Any]]:
+        return _list_projects()
+
+    def save_project(
+        self,
+        name: str,
+        kind: str,
+        payload: dict[str, Any],
+        project_id: str = "",
+    ) -> dict[str, Any]:
+        return _save_project(name=name, kind=kind, payload=payload, project_id=project_id)
+
+    def load_project(self, project_id: str) -> dict[str, Any]:
+        return _load_project(project_id)
+
+    def delete_project(self, project_id: str) -> dict[str, Any]:
+        return _delete_project(project_id)
+
+    def list_prompt_presets(self, kind: str = "all") -> list[dict[str, Any]]:
+        return _list_prompt_presets(kind=kind)
+
+    def save_prompt_preset(
+        self,
+        title: str,
+        prompt: str,
+        kind: str = "photo",
+        style_id: str = "none",
+        meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return _save_prompt_preset(title=title, prompt=prompt, kind=kind, style_id=style_id, meta=meta)
+
+    def delete_prompt_preset(self, preset_id: str) -> dict[str, Any]:
+        return _delete_prompt_preset(preset_id)
+
+    # --- Usage & Quota Tracker ---
+
+    def get_usage_summary(self) -> dict[str, Any]:
+        return _get_usage_summary()
+
+    def reset_usage(self) -> dict[str, Any]:
+        return _reset_usage()
+
+    # --- Audio & Music Studio ---
+
+    def get_audio_engines(self) -> dict[str, list[dict[str, Any]]]:
+        return _get_audio_engines(self._vault)
+
+    def get_sfx_presets(self) -> list[dict[str, str]]:
+        return _get_sfx_presets()
+
+    def get_aura_speakers(self) -> list[dict[str, str]]:
+        return _get_aura_speakers()
+
+    def import_dropped_audio(self, filename: str, b64_data: str) -> dict[str, Any]:
+        """Decode and store a drag-and-dropped audio file (<=25 MB) inside ./outputs/audio/."""
+        ext = Path(filename or "").suffix.lower()
+        if ext not in AUDIO_EXTENSIONS:
+            return {"ok": False, "error": "Lütfen geçerli bir ses dosyası (MP3, WAV, M4A, OGG, AAC, FLAC) bırakın."}
+        if not b64_data:
+            return {"ok": False, "error": "Ses verisi boş."}
+        payload = b64_data.split(",", 1)[1] if "," in b64_data and b64_data.lstrip().startswith("data:") else b64_data
+        try:
+            raw = base64.b64decode(payload, validate=False)
+        except Exception as exc:
+            return {"ok": False, "error": f"Ses çözümlenemedi: {exc}"}
+        if len(raw) < 128:
+            return {"ok": False, "error": "Seçilen dosya geçerli bir ses değil."}
+        if len(raw) > 25 * 1024 * 1024:
+            return {"ok": False, "error": "Ses dosyası çok büyük (en fazla 25 MB)."}
+
+        AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        slug = _slugify(Path(filename or "audio").stem, max_len=24)
+        out_name = f"s01_drop_{slug}_{ts}_{uuid.uuid4().hex[:5]}{ext}"
+        dest = AUDIO_DIR / out_name
+        dest.write_bytes(raw)
+        info = probe_media_info(dest)
+        return {
+            "ok": True,
+            "media_type": "audio",
+            "kind": "upload",
+            "model_label": "Yüklenen Ses",
+            "filename": out_name,
+            "rel_path": f"outputs/audio/{out_name}",
+            "abs_path": str(dest),
+            "duration": round(float(info.get("duration") or 0.0), 2),
+            "size_kb": round(len(raw) / 1024, 1),
+            "audio_url": self._media_server.url_for(dest),
+            "waveform_data_url": _build_audio_waveform_png(dest),
+        }
+
+    def upload_audio_file(self) -> dict[str, Any]:
+        """Open native file dialog to import an audio file into ./outputs/audio/."""
+        if self._window is None:
+            return {"ok": False, "error": "Pencere bağlantısı hazır değil."}
+        try:
+            selected = self._window.create_file_dialog(
+                webview.OPEN_DIALOG,
+                allow_multiple=False,
+                file_types=("Ses Dosyaları (*.mp3;*.wav;*.m4a;*.ogg;*.aac;*.flac)", "Tüm Dosyalar (*.*)"),
+            )
+            if not selected:
+                return {"ok": False, "cancelled": True}
+            src = Path(selected[0])
+            if not src.is_file() or src.suffix.lower() not in AUDIO_EXTENSIONS:
+                return {"ok": False, "error": "Geçerli bir ses dosyası (MP3/WAV/M4A/OGG/AAC/FLAC) seçin."}
+            AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            slug = _slugify(src.stem, max_len=28)
+            dst = AUDIO_DIR / f"s01_up_{slug}_{ts}_{uuid.uuid4().hex[:5]}{src.suffix.lower()}"
+            dst.write_bytes(src.read_bytes())
+            info = probe_media_info(dst)
+            return {
+                "ok": True,
+                "media_type": "audio",
+                "kind": "upload",
+                "model_label": "Yüklenen Ses",
+                "filename": dst.name,
+                "abs_path": str(dst),
+                "rel_path": f"outputs/audio/{dst.name}",
+                "duration": round(float(info.get("duration") or 0.0), 2),
+                "size_kb": round(dst.stat().st_size / 1024, 1),
+                "audio_url": self._media_server.url_for(dst),
+                "waveform_data_url": _build_audio_waveform_png(dst),
+            }
+        except Exception as exc:
+            return {"ok": False, "error": f"Ses yükleme hatası: {exc}"}
+
+    def synthesize_speech(
+        self,
+        text: str,
+        engine_id: str = "edge_tts",
+        voice_id: str = "tr-TR-AhmetNeural",
+        rate: str = "+0%",
+        pitch: str = "+0Hz",
+        style_instruction: str = "",
+        ref_audio_path: str = "",
+        exaggeration: float = 0.5,
+    ) -> dict[str, Any]:
+        res = _synthesize_speech(
+            text=text,
+            engine_id=engine_id,
+            voice_id=voice_id,
+            rate=rate,
+            pitch=pitch,
+            style_instruction=style_instruction,
+            ref_audio_path=ref_audio_path,
+            exaggeration=exaggeration,
+            vault=self._vault,
+        )
+        if res.get("ok") and res.get("abs_path"):
+            res["audio_url"] = self._media_server.url_for(Path(res["abs_path"]))
+        return res
+
+    def generate_music(
+        self,
+        prompt: str = "",
+        engine_id: str = "local_music",
+        ambient_id: str = "cinematic_drone",
+        duration: int = 15,
+        auto_translate: bool = True,
+    ) -> dict[str, Any]:
+        res = _generate_music(
+            prompt=prompt,
+            engine_id=engine_id,
+            ambient_id=ambient_id,
+            duration=duration,
+            auto_translate=auto_translate,
+            vault=self._vault,
+        )
+        if res.get("ok") and res.get("abs_path"):
+            res["audio_url"] = self._media_server.url_for(Path(res["abs_path"]))
+        return res
+
+    def generate_sfx(
+        self,
+        prompt: str = "",
+        engine_id: str = "local_sfx",
+        sfx_id: str = "whoosh",
+        duration: int = 6,
+        source_video_path: str = "",
+        auto_translate: bool = True,
+    ) -> dict[str, Any]:
+        res = _generate_sfx(
+            prompt=prompt,
+            engine_id=engine_id,
+            sfx_id=sfx_id,
+            duration=duration,
+            source_video_path=source_video_path,
+            auto_translate=auto_translate,
+            vault=self._vault,
+        )
+        if res.get("ok") and res.get("abs_path"):
+            url = self._media_server.url_for(Path(res["abs_path"]))
+            if res.get("media_type") == "video":
+                res["video_url"] = url
+            else:
+                res["audio_url"] = url
+        return res
+
+    def enhance_audio(
+        self,
+        path_str: str,
+        denoise: bool = True,
+        normalize: bool = True,
+    ) -> dict[str, Any]:
+        res = _enhance_audio(path_str=path_str, denoise=denoise, normalize=normalize)
+        if res.get("ok") and res.get("abs_path"):
+            res["audio_url"] = self._media_server.url_for(Path(res["abs_path"]))
+        return res
+
+    def transcribe_audio(self, path_str: str, language: str = "") -> dict[str, Any]:
+        return _transcribe_audio(path_str=path_str, language=language, vault=self._vault)
+
+    def list_audio_library(self) -> list[dict[str, Any]]:
+        items = _list_audio_library()
+        for item in items:
+            if item.get("abs_path"):
+                try:
+                    item["audio_url"] = self._media_server.url_for(Path(item["abs_path"]))
+                except ValueError:
+                    item["audio_url"] = ""
+        return items
+
+    def delete_audio(self, path_str: str) -> dict[str, Any]:
+        return _delete_audio(path_str)
 
 
 def main() -> None:
@@ -602,7 +1149,7 @@ def main() -> None:
 
     api = StudioAPI()
     window = webview.create_window(
-        "STUDIO-01 — Yerel AI Stüdyo",
+        "Prometheus — Yerel AI Stüdyo",
         url=str(UI_FILE),
         js_api=api,
         width=1360,

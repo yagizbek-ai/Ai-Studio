@@ -33,6 +33,7 @@ KLING_API_BASE = os.environ.get(
     "STUDIO_KLING_BASE_URL",
     "https://api-singapore.klingai.com",
 ).rstrip("/")
+GEMINI_API_REVISION = "2026-05-20"
 
 
 def _b64url(raw: bytes) -> str:
@@ -101,21 +102,27 @@ MODEL_CATALOG: list[dict[str, Any]] = [
         "requires_key": False,
     },
     {
-        "id": "openai_dalle3",
-        "label": "OpenAI — DALL-E 3",
-        "provider": "openai",
-        "requires_key": True,
-    },
-    {
-        "id": "gemini_imagen",
-        "label": "Google Gemini — 3.1 Flash Image (Nano Banana 2)",
+        "id": "gemini_nb3",
+        "label": "Google Gemini — Nano Banana 3 (Flagship)",
         "provider": "gemini",
         "requires_key": True,
     },
     {
-        "id": "fal_flux",
-        "label": "Fal.ai — FLUX.1 Schnell",
-        "provider": "fal",
+        "id": "gemini_nb21",
+        "label": "Google Gemini — Nano Banana 2.1",
+        "provider": "gemini",
+        "requires_key": True,
+    },
+    {
+        "id": "openai_gpt_image",
+        "label": "OpenAI — GPT-Image-2.6 Sunburst",
+        "provider": "openai",
+        "requires_key": True,
+    },
+    {
+        "id": "openai_gpt_image_fast",
+        "label": "OpenAI — GPT-Image-2.6 Flare",
+        "provider": "openai",
         "requires_key": True,
     },
     {
@@ -349,6 +356,17 @@ def _classify_error_code(status_code: int, detail: str) -> str:
     lower = (detail or "").lower()
     if "3030" in lower or "flagged" in lower:
         return "CF_3030"
+    if any(
+        tok in lower
+        for tok in (
+            "exhausted balance",
+            "insufficient_quota",
+            "insufficient balance",
+            "top up your balance",
+            "resource pack",
+        )
+    ):
+        return "BALANCE_EXHAUSTED"
     if status_code:
         return f"HTTP_{status_code}"
     return "API_ERROR"
@@ -780,11 +798,16 @@ def _call_cloudflare_flux(
             )
             if resp.status_code == 429:
                 wait = _parse_retry_after(resp, default=60)
+                jcode = "HTTP_429"
+                try:
+                    jcode = str(resp.json().get("error_code") or "HTTP_429")
+                except ValueError:
+                    pass
                 raise RateLimitError(
                     _extract_error(resp)
-                    or "Günlük ücretsiz Cloudflare görsel limitine ulaşıldı.",
+                    or "Cloudflare Workers AI günlük 10.000 Neurons ücretsiz kotasına ulaşıldı.",
                     retry_after=wait,
-                    code="HTTP_429",
+                    code=jcode,
                 )
             if resp.status_code != 200:
                 detail = _extract_error(resp)
@@ -818,10 +841,16 @@ def _call_cloudflare_flux(
         )
         if resp.status_code == 429:
             wait = _parse_retry_after(resp, default=60)
+            cf_err = _extract_cf_error(resp)
+            err_code = (
+                "CF_NEURONS_LIMIT"
+                if ("3036" in cf_err or "neuron" in cf_err.lower())
+                else "HTTP_429"
+            )
             raise RateLimitError(
-                "Cloudflare Workers AI günlük ücretsiz kotası veya hız limiti doldu (HTTP 429).",
+                "Cloudflare Workers AI günlük 10.000 Neurons ücretsiz kotası veya hız limiti doldu (HTTP 429).",
                 retry_after=wait,
-                code="HTTP_429",
+                code=err_code,
             )
         if resp.status_code != 200:
             detail = _extract_cf_error(resp)
@@ -846,11 +875,16 @@ def _call_cloudflare_flux(
         )
         if resp.status_code == 429:
             wait = _parse_retry_after(resp, default=60)
+            jcode = "HTTP_429"
+            try:
+                jcode = str(resp.json().get("error_code") or "HTTP_429")
+            except ValueError:
+                pass
             raise RateLimitError(
                 _extract_error(resp)
-                or "Günlük ücretsiz Cloudflare görsel limitine ulaşıldı.",
+                or "Cloudflare Workers AI günlük 10.000 Neurons ücretsiz kotasına ulaşıldı.",
                 retry_after=wait,
-                code="HTTP_429",
+                code=jcode,
             )
         if resp.status_code != 200:
             detail = _extract_error(resp)
@@ -888,9 +922,16 @@ def _call_cloudflare_flux(
     )
     if resp.status_code == 429:
         wait = _parse_retry_after(resp, default=60)
+        cf_err = _extract_cf_error(resp)
+        err_code = (
+            "CF_NEURONS_LIMIT"
+            if ("3036" in cf_err or "neuron" in cf_err.lower())
+            else "HTTP_429"
+        )
         raise RateLimitError(
-            "Cloudflare Workers AI günlük ücretsiz kotası veya hız limiti doldu (HTTP 429).",
+            "Cloudflare Workers AI günlük 10.000 Neurons ücretsiz kotası veya hız limiti doldu (HTTP 429).",
             retry_after=wait,
+            code=err_code,
         )
     if resp.status_code != 200:
         raise RuntimeError(
@@ -919,53 +960,94 @@ def _extract_cf_error(resp: requests.Response) -> str:
     return _extract_error(resp)
 
 
-def _call_openai_dalle3(
+def _call_openai_gpt_image(
     prompt: str,
     aspect_ratio: str,
     api_key: str,
+    model_name: str = "gpt-image-2.6-sunburst",
     resolution: str = "medium",
     ref_image: tuple[bytes, str] | None = None,
     mask_bytes: bytes | None = None,
 ) -> tuple[bytes, str]:
     size_map = {
         "1:1": "1024x1024",
-        "16:9": "1792x1024",
-        "9:16": "1024x1792",
+        "16:9": "1536x1024",
+        "9:16": "1024x1536",
     }
-    if ref_image is not None:
-        ref_bytes, ref_mime = ref_image
-        ext = "jpg" if ref_mime == "image/jpeg" else ("webp" if ref_mime == "image/webp" else "png")
-        files_payload: dict[str, tuple[str, bytes, str]] = {
-            "image": (f"input.{ext}", ref_bytes, ref_mime)
-        }
-        if mask_bytes:
-            try:
-                from PIL import Image
+    quality = "low" if resolution == "low" else ("high" if resolution in ("high", "fhd") else "medium")
+    size = size_map.get(aspect_ratio, "1024x1024")
+    candidates = [model_name, "gpt-image-1"] if model_name != "gpt-image-1" else ["gpt-image-1"]
 
-                with Image.open(io.BytesIO(ref_bytes)) as im:
-                    rgba_mask = _make_openai_rgba_mask(mask_bytes, im.size)
-                files_payload["mask"] = ("mask.png", rgba_mask, "image/png")
-            except Exception:
-                pass
-        resp = requests.post(
-            "https://api.openai.com/v1/images/edits",
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "User-Agent": USER_AGENT,
-            },
-            data={
-                "model": "gpt-image-1",
-                "prompt": prompt,
-                "n": "1",
-            },
-            files=files_payload,
-            timeout=REQUEST_TIMEOUT,
-        )
+    last_err: APIError | None = None
+    for idx, cur_model in enumerate(candidates):
+        if ref_image is not None:
+            ref_bytes, ref_mime = ref_image
+            ext = "jpg" if ref_mime == "image/jpeg" else ("webp" if ref_mime == "image/webp" else "png")
+            files_payload: dict[str, tuple[str, bytes, str]] = {
+                "image": (f"input.{ext}", ref_bytes, ref_mime)
+            }
+            if mask_bytes:
+                try:
+                    from PIL import Image
+
+                    with Image.open(io.BytesIO(ref_bytes)) as im:
+                        rgba_mask = _make_openai_rgba_mask(mask_bytes, im.size)
+                    files_payload["mask"] = ("mask.png", rgba_mask, "image/png")
+                except Exception:
+                    pass
+            resp = requests.post(
+                "https://api.openai.com/v1/images/edits",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "User-Agent": USER_AGENT,
+                },
+                data={
+                    "model": cur_model,
+                    "prompt": prompt,
+                    "n": "1",
+                    "size": size,
+                    "quality": quality,
+                },
+                files=files_payload,
+                timeout=120,
+            )
+        else:
+            resp = requests.post(
+                "https://api.openai.com/v1/images/generations",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                    "User-Agent": USER_AGENT,
+                },
+                json={
+                    "model": cur_model,
+                    "prompt": prompt,
+                    "n": 1,
+                    "size": size,
+                    "quality": quality,
+                    "output_format": "png",
+                },
+                timeout=120,
+            )
+
         if resp.status_code != 200:
             detail = _extract_error(resp)
-            raise RuntimeError(f"OpenAI düzenleme HTTP {resp.status_code}: {detail}")
+            err = APIError(
+                f"OpenAI HTTP {resp.status_code}: {detail}",
+                code=_classify_error_code(resp.status_code, detail),
+            )
+            if idx + 1 < len(candidates) and (
+                resp.status_code == 404 or "model_not_found" in detail.lower()
+            ):
+                last_err = err
+                continue
+            raise err
+
         payload = resp.json()
-        item = payload["data"][0]
+        items = payload.get("data") or []
+        if not items or not isinstance(items[0], dict):
+            raise APIError("OpenAI yanıtında görsel verisi bulunamadı.", code="API_ERROR")
+        item = items[0]
         if item.get("b64_json"):
             return base64.b64decode(item["b64_json"]), "image/png"
         if item.get("url"):
@@ -975,158 +1057,158 @@ def _call_openai_dalle3(
                 timeout=REQUEST_TIMEOUT,
             )
             if img_resp.status_code != 200:
-                raise RuntimeError(f"OpenAI görsel indirme hatası (HTTP {img_resp.status_code}).")
+                raise APIError(
+                    f"OpenAI görsel indirme hatası (HTTP {img_resp.status_code}).",
+                    code=_classify_error_code(img_resp.status_code, img_resp.text),
+                )
             return img_resp.content, img_resp.headers.get("Content-Type", "image/png")
-        raise RuntimeError("OpenAI düzenleme yanıtında görsel verisi bulunamadı.")
+        raise APIError("OpenAI yanıtında görsel verisi bulunamadı.", code="API_ERROR")
 
-    quality = "hd" if resolution == "high" else "standard"
-    resp = requests.post(
-        "https://api.openai.com/v1/images/generations",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "User-Agent": USER_AGENT,
-        },
-        json={
-            "model": "dall-e-3",
-            "prompt": prompt,
-            "n": 1,
-            "quality": quality,
-            "size": size_map.get(aspect_ratio, "1024x1024"),
-            "response_format": "b64_json",
-        },
-        timeout=REQUEST_TIMEOUT,
-    )
-    if resp.status_code != 200:
-        detail = _extract_error(resp)
-        raise RuntimeError(f"OpenAI HTTP {resp.status_code}: {detail}")
-
-    payload = resp.json()
-    b64 = payload["data"][0]["b64_json"]
-    return base64.b64decode(b64), "image/png"
+    raise last_err or APIError("OpenAI görsel üretimi başarısız oldu.", code="API_ERROR")
 
 
-def _call_gemini_imagen(
+def _extract_gemini_interaction_image(payload: dict[str, Any]) -> tuple[bytes, str] | None:
+    """Extract (image_bytes, mime_type) from a Gemini Interactions response dict."""
+    oi = payload.get("output_image")
+    if isinstance(oi, dict) and oi.get("data"):
+        return base64.b64decode(oi["data"]), str(oi.get("mime_type") or "image/png")
+
+    svg_fallback: tuple[bytes, str] | None = None
+    for list_key in ("steps", "outputs"):
+        items = payload.get(list_key)
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            candidates: list[dict[str, Any]] = []
+            if item.get("type") == "image":
+                candidates.append(item)
+            nested = item.get("content") or item.get("parts") or []
+            if isinstance(nested, list):
+                for part in nested:
+                    if isinstance(part, dict) and part.get("type") == "image":
+                        candidates.append(part)
+            for cand in candidates:
+                data = cand.get("data")
+                if not data:
+                    continue
+                mime = str(cand.get("mime_type") or cand.get("mimeType") or "image/png")
+                decoded = base64.b64decode(data)
+                if "svg" in mime.lower():
+                    svg_fallback = (decoded, mime)
+                else:
+                    return decoded, mime
+    return svg_fallback
+
+
+def _prepare_nb3_mask_pair(
+    ref_bytes: bytes,
+    mask_bytes: bytes,
+) -> tuple[bytes, bytes]:
+    """Normalize base image and hard mask to matching lossless PNGs (white>127 edits)."""
+    from PIL import Image, ImageOps
+
+    with Image.open(io.BytesIO(ref_bytes)) as base_im:
+        oriented = ImageOps.exif_transpose(base_im).convert("RGBA")
+        bw, bh = oriented.size
+        base_buf = io.BytesIO()
+        oriented.save(base_buf, format="PNG")
+        base_png = base_buf.getvalue()
+
+    with Image.open(io.BytesIO(mask_bytes)) as m_im:
+        gray = m_im.convert("L")
+        if gray.size != (bw, bh):
+            gray = gray.resize((bw, bh), Image.Resampling.NEAREST)
+        binary = gray.point(lambda p: 255 if p > 127 else 0)
+        mask_buf = io.BytesIO()
+        binary.save(mask_buf, format="PNG")
+        mask_png = mask_buf.getvalue()
+
+    return base_png, mask_png
+
+
+def _call_gemini_nano_banana(
     prompt: str,
     aspect_ratio: str,
     api_key: str,
+    model_name: str = "gemini-nano-banana-3",
     resolution: str = "medium",
     ref_image: tuple[bytes, str] | None = None,
+    mask_bytes: bytes | None = None,
 ) -> tuple[bytes, str]:
-    model_name = "gemini-3.1-flash-lite-image" if resolution == "low" else "gemini-3.1-flash-image"
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model_name}:generateContent?key={api_key}"
-    )
-    parts_in: list[dict[str, Any]] = []
-    if ref_image is not None:
-        ref_bytes, ref_mime = ref_image
-        parts_in.append(
+    """Call Google Nano Banana 3 / 2.1 via official Gemini Interactions API (v1beta)."""
+    image_size = "2K" if resolution in ("high", "fhd") else "1K"
+    if ref_image is not None and mask_bytes is not None and model_name == "gemini-nano-banana-3":
+        base_png, mask_png = _prepare_nb3_mask_pair(ref_image[0], mask_bytes)
+        input_payload: Any = [
             {
-                "inlineData": {
-                    "mimeType": ref_mime,
-                    "data": base64.b64encode(ref_bytes).decode("ascii"),
-                }
-            }
-        )
-    parts_in.append({"text": prompt})
-
-    resp = requests.post(
-        url,
-        headers={
-            "Content-Type": "application/json",
-            "User-Agent": USER_AGENT,
-        },
-        json={
-            "contents": [{"parts": parts_in}],
-            "generationConfig": {
-                "responseModalities": ["IMAGE"],
-                "imageConfig": {"aspectRatio": aspect_ratio},
+                "type": "image",
+                "mime_type": "image/png",
+                "data": base64.b64encode(base_png).decode("ascii"),
+                "annotations": [{"type": "image_metadata", "reference_type": "base_image"}],
             },
-        },
-        timeout=REQUEST_TIMEOUT,
-    )
-    if resp.status_code == 429:
-        raise RuntimeError(
-            "Gemini görsel üretim kotası doldu veya ücretsiz katmanda kapalı (HTTP 429). "
-            "Google AI Studio'da faturalandırma (billing) etkinleştirmeniz gerekir."
-        )
-    if resp.status_code != 200:
-        detail = _extract_error(resp)
-        raise RuntimeError(f"Gemini HTTP {resp.status_code}: {detail}")
-
-    payload = resp.json()
-    candidates = payload.get("candidates") or []
-    parts = (
-        candidates[0].get("content", {}).get("parts", [])
-        if candidates and isinstance(candidates[0], dict)
-        else []
-    )
-    for part in parts:
-        inline = part.get("inlineData") if isinstance(part, dict) else None
-        if inline and inline.get("data"):
-            mime = inline.get("mimeType", "image/png")
-            return base64.b64decode(inline["data"]), mime
-
-    raise RuntimeError("Gemini yanıtında görsel verisi bulunamadı.")
-
-
-def _call_fal_flux(
-    prompt: str,
-    aspect_ratio: str,
-    api_key: str,
-    width: int = 1024,
-    height: int = 1024,
-    ref_image: tuple[bytes, str] | None = None,
-) -> tuple[bytes, str]:
-    if ref_image is not None:
+            {
+                "type": "image",
+                "mime_type": "image/png",
+                "data": base64.b64encode(mask_png).decode("ascii"),
+                "annotations": [{"type": "image_metadata", "reference_type": "mask"}],
+            },
+            {"type": "text", "text": prompt},
+        ]
+    elif ref_image is not None:
         ref_bytes, ref_mime = ref_image
-        data_url = f"data:{ref_mime};base64,{base64.b64encode(ref_bytes).decode('ascii')}"
-        endpoint = "https://fal.run/fal-ai/flux/dev/image-to-image"
-        body: dict[str, Any] = {
-            "image_url": data_url,
-            "prompt": prompt,
-            "strength": 0.72,
-            "image_size": {"width": width, "height": height},
-            "num_images": 1,
-        }
+        input_payload = [
+            {
+                "type": "image",
+                "mime_type": ref_mime,
+                "data": base64.b64encode(ref_bytes).decode("ascii"),
+            },
+            {"type": "text", "text": prompt},
+        ]
     else:
-        endpoint = "https://fal.run/fal-ai/flux/schnell"
-        body = {
-            "prompt": prompt,
-            "image_size": {"width": width, "height": height},
-            "num_images": 1,
-        }
+        input_payload = prompt
 
+    body: dict[str, Any] = {
+        "model": model_name,
+        "input": input_payload,
+        "response_modalities": ["image"],
+        "generation_config": {"thinking_level": "medium"},
+        "response_format": {
+            "type": "image",
+            "aspect_ratio": aspect_ratio,
+            "image_size": image_size,
+            "mime_type": "image/png",
+        },
+    }
     resp = requests.post(
-        endpoint,
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
         headers={
-            "Authorization": f"Key {api_key}",
+            "x-goog-api-key": api_key,
             "Content-Type": "application/json",
+            "Api-Revision": GEMINI_API_REVISION,
             "User-Agent": USER_AGENT,
         },
         json=body,
-        timeout=REQUEST_TIMEOUT,
+        timeout=180,
     )
+    if resp.status_code == 429:
+        raise APIError(
+            "Gemini görsel üretim kotası doldu veya ücretsiz katmanda kapalı (HTTP 429). "
+            "Google AI Studio'da faturalandırma (billing) etkinleştirmeniz gerekir.",
+            code="HTTP_429",
+        )
     if resp.status_code != 200:
         detail = _extract_error(resp)
-        raise RuntimeError(f"Fal.ai HTTP {resp.status_code}: {detail}")
-
-    payload = resp.json()
-    images = payload.get("images") or []
-    if not images or "url" not in images[0]:
-        raise RuntimeError("Fal.ai yanıtında görsel bağlantısı bulunamadı.")
-
-    img_resp = requests.get(
-        images[0]["url"],
-        headers={"User-Agent": USER_AGENT},
-        timeout=REQUEST_TIMEOUT,
-    )
-    if img_resp.status_code != 200:
-        raise RuntimeError(
-            f"Fal.ai görsel indirme hatası (HTTP {img_resp.status_code})."
+        raise APIError(
+            f"Gemini HTTP {resp.status_code}: {detail}",
+            code=_classify_error_code(resp.status_code, detail),
         )
-    return img_resp.content, img_resp.headers.get("Content-Type", "")
+
+    extracted = _extract_gemini_interaction_image(resp.json())
+    if extracted is not None:
+        return extracted
+    raise APIError("Gemini yanıtında görsel verisi bulunamadı.", code="API_ERROR")
 
 
 def _call_hf_flux(
@@ -1232,12 +1314,12 @@ def generate_image(
         if model_id == "pollinations":
             return {
                 "ok": False,
-                "error": "Ücretsiz Pollinations servisi yerel görsel yükleyerek düzenlemeyi desteklemiyor. Ücretsiz düzenleme için Cloudflare Workers AI veya Ayarlar'dan Gemini / OpenAI / Fal.ai seçebilirsiniz.",
+                "error": "Ücretsiz Pollinations servisi yerel görsel yükleyerek düzenlemeyi desteklemiyor. Ücretsiz düzenleme için Cloudflare Workers AI veya Ayarlar'dan Google Gemini (Nano Banana 3) / OpenAI (GPT-Image-2.6) seçebilirsiniz.",
             }
         if model_id == "hf_flux":
             return {
                 "ok": False,
-                "error": "HuggingFace FLUX.1 Schnell bu sürümde görsel düzenlemeyi desteklemiyor. Ücretsiz Cloudflare Workers AI veya Gemini / OpenAI / Fal.ai seçebilirsiniz.",
+                "error": "HuggingFace FLUX.1 Schnell bu sürümde görsel düzenlemeyi desteklemiyor. Ücretsiz Cloudflare Workers AI veya Google Gemini (Nano Banana 3) / OpenAI (GPT-Image-2.6) seçebilirsiniz.",
             }
         mask_bytes = _decode_mask_data_url(mask_data_url)
 
@@ -1275,7 +1357,7 @@ def generate_image(
     if platform["id"] != "custom" and platform["prompt_hint"] and not mask_bytes:
         effective_prompt = f"{effective_prompt}, {platform['prompt_hint']}"
 
-    if mask_bytes and ref_image is not None and model_id != "openai_dalle3":
+    if mask_bytes and ref_image is not None and model_id not in ("openai_gpt_image", "openai_gpt_image_fast", "gemini_nb3"):
         region = _describe_mask_region(mask_bytes)
         where = f" in the {region}" if region else ""
         effective_prompt = (
@@ -1297,31 +1379,44 @@ def generate_image(
                 height=req_height,
                 ref_image=ref_image,
             )
-        elif model_id == "openai_dalle3":
-            img_bytes, content_type = _call_openai_dalle3(
+        elif model_id == "gemini_nb3":
+            img_bytes, content_type = _call_gemini_nano_banana(
                 effective_prompt,
                 effective_aspect,
                 api_key or "",
+                model_name="gemini-nano-banana-3",
                 resolution=res_key,
                 ref_image=ref_image,
                 mask_bytes=mask_bytes,
             )
-        elif model_id == "gemini_imagen":
-            img_bytes, content_type = _call_gemini_imagen(
+        elif model_id == "gemini_nb21":
+            img_bytes, content_type = _call_gemini_nano_banana(
                 effective_prompt,
                 effective_aspect,
                 api_key or "",
+                model_name="gemini-nano-banana-2.1",
                 resolution=res_key,
                 ref_image=ref_image,
             )
-        elif model_id == "fal_flux":
-            img_bytes, content_type = _call_fal_flux(
+        elif model_id == "openai_gpt_image":
+            img_bytes, content_type = _call_openai_gpt_image(
                 effective_prompt,
                 effective_aspect,
                 api_key or "",
-                width=req_width,
-                height=req_height,
+                model_name="gpt-image-2.6-sunburst",
+                resolution=res_key,
                 ref_image=ref_image,
+                mask_bytes=mask_bytes,
+            )
+        elif model_id == "openai_gpt_image_fast":
+            img_bytes, content_type = _call_openai_gpt_image(
+                effective_prompt,
+                effective_aspect,
+                api_key or "",
+                model_name="gpt-image-2.6-flare",
+                resolution=res_key,
+                ref_image=ref_image,
+                mask_bytes=mask_bytes,
             )
         elif model_id == "hf_flux":
             img_bytes, content_type = _call_hf_flux(
@@ -1391,6 +1486,17 @@ def generate_image(
 
     elapsed_ms = int((time.perf_counter() - start) * 1000)
     b64_data = base64.b64encode(img_bytes).decode("ascii")
+
+    try:
+        from usage_tracker import record_usage
+
+        record_usage(
+            str(model.get("provider") or "local"),
+            model_id,
+            "edit" if ref_image is not None else "generate",
+        )
+    except Exception:
+        pass
 
     return {
         "ok": True,
@@ -1503,24 +1609,6 @@ def test_provider_connection(provider: str, vault: Vault) -> dict[str, Any]:
                 "message": f"Doğrulama başarısız (HTTP {resp.status_code}).",
             }
 
-        if provider == "fal":
-            resp = requests.get(
-                "https://api.fal.ai/v1/models",
-                headers={
-                    "Authorization": f"Key {api_key}",
-                    "User-Agent": USER_AGENT,
-                },
-                timeout=TEST_TIMEOUT,
-            )
-            if resp.status_code == 200:
-                return {"ok": True, "message": "Bağlantı başarılı (Fal.ai aktif)."}
-            if resp.status_code in (401, 403):
-                return {"ok": False, "message": "Geçersiz Fal.ai API anahtarı."}
-            return {
-                "ok": False,
-                "message": f"Beklenmeyen yanıt (HTTP {resp.status_code}).",
-            }
-
         if provider == "huggingface":
             resp = requests.get(
                 "https://huggingface.co/api/whoami-v2",
@@ -1597,49 +1685,6 @@ def test_provider_connection(provider: str, vault: Vault) -> dict[str, Any]:
             return {
                 "ok": False,
                 "message": f"Kling AI bağlantısı kurulamadı: {last_err}",
-            }
-
-        if provider == "runway":
-            resp = requests.get(
-                "https://api.dev.runwayml.com/v1/organization",
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "X-Runway-Version": "2024-11-06",
-                    "User-Agent": USER_AGENT,
-                },
-                timeout=TEST_TIMEOUT,
-            )
-            if resp.status_code == 200:
-                return {"ok": True, "message": "Bağlantı başarılı (Runway Gen-4 aktif)."}
-            if resp.status_code in (401, 403):
-                return {"ok": False, "message": "Geçersiz Runway API anahtarı."}
-            return {
-                "ok": False,
-                "message": f"Doğrulama başarısız (HTTP {resp.status_code}).",
-            }
-
-        if provider == "replicate":
-            resp = requests.get(
-                "https://api.replicate.com/v1/account",
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "User-Agent": USER_AGENT,
-                },
-                timeout=TEST_TIMEOUT,
-            )
-            if resp.status_code == 200:
-                name = ""
-                try:
-                    name = resp.json().get("username", "")
-                except ValueError:
-                    pass
-                suffix = f" ({name})" if name else ""
-                return {"ok": True, "message": f"Bağlantı başarılı{suffix} (Replicate aktif)."}
-            if resp.status_code in (401, 403):
-                return {"ok": False, "message": "Geçersiz Replicate API anahtarı."}
-            return {
-                "ok": False,
-                "message": f"Doğrulama başarısız (HTTP {resp.status_code}).",
             }
 
         return {"ok": False, "message": f"Desteklenmeyen sağlayıcı: {provider}"}

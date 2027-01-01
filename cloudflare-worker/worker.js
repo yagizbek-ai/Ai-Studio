@@ -2,13 +2,17 @@
  * STUDIO-01 Free Tier Proxy — Cloudflare Workers AI
  *
  * Endpoints:
- *   GET  /health    -> service & model status
- *   POST /generate  -> FLUX.1 Schnell text-to-image (shares DAILY_LIMIT=30)
- *   POST /edit      -> FLUX.2 Klein 4B image editing / multi-ref (shares DAILY_LIMIT=30)
- *   POST /enhance   -> Llama 3.3 70B prompt enhancer (separate 40/day quota)
+ *   GET  /health    -> service, model & quota mode status
+ *   POST /generate  -> FLUX.1 Schnell text-to-image (DAILY_LIMIT=0 => Cloudflare 10,000 Neurons/day free max)
+ *   POST /edit      -> FLUX.2 Klein 4B image editing / multi-ref (DAILY_LIMIT=0 => Cloudflare 10,000 Neurons/day free max)
+ *   POST /enhance   -> Llama 3.3 70B prompt enhancer (ENHANCE_LIMIT=0 => shares 10,000 Neurons/day free max)
+ *   POST /tts       -> Deepgram Aura-1 text-to-speech (MP3 base64)
+ *   POST /transcribe -> OpenAI Whisper Large v3 Turbo speech-to-text & VTT subtitles
  *
- * Quota is incremented ONLY after AI.run() succeeds, so safety-filter blocks
- * (e.g. error 3030) or transient errors never consume a user's daily quota.
+ * When DAILY_LIMIT / ENHANCE_LIMIT are 0 (default), no artificial per-IP image cap is applied
+ * so users get the full Cloudflare Workers Free 10,000 Neurons/day ceiling (resets 00:00 UTC).
+ * If a positive integer cap is configured (e.g. on Workers Paid), quota is incremented ONLY
+ * after AI.run() succeeds, so safety-filter blocks (error 3030) or transient errors never count.
  */
 
 const CORS_HEADERS = {
@@ -20,6 +24,23 @@ const CORS_HEADERS = {
 const MODEL_GENERATE = "@cf/black-forest-labs/flux-1-schnell";
 const MODEL_EDIT = "@cf/black-forest-labs/flux-2-klein-4b";
 const MODEL_ENHANCE = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const MODEL_TTS = "@cf/deepgram/aura-1";
+const MODEL_WHISPER = "@cf/openai/whisper-large-v3-turbo";
+
+const AURA_SPEAKERS = new Set([
+  "angus",
+  "asteria",
+  "arcas",
+  "orion",
+  "orpheus",
+  "athena",
+  "luna",
+  "zeus",
+  "perseus",
+  "helios",
+  "hera",
+  "stella",
+]);
 
 function jsonResponse(body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
@@ -91,6 +112,20 @@ function base64ToUint8Array(b64) {
   return bytes;
 }
 
+function uint8ArrayToBase64(bytes) {
+  const chunkSize = 8192;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    let chunkStr = "";
+    for (let j = 0; j < slice.length; j++) {
+      chunkStr += String.fromCharCode(slice[j]);
+    }
+    binary += chunkStr;
+  }
+  return btoa(binary);
+}
+
 function clampDim(value, fallback = 768) {
   const num = Number.parseInt(value ?? fallback, 10);
   if (!Number.isFinite(num)) return fallback;
@@ -103,6 +138,85 @@ function isSafetyFlag(msg) {
   return lower.includes("3030") || lower.includes("flagged");
 }
 
+function parseOptionalLimit(raw, fallback = 0) {
+  if (raw === undefined || raw === null || String(raw).trim() === "") return fallback;
+  const num = Number.parseInt(String(raw), 10);
+  return Number.isFinite(num) && num >= 0 ? num : fallback;
+}
+
+function isNeuronsQuotaError(msg) {
+  const lower = String(msg || "").toLowerCase();
+  return (
+    lower.includes("3036") ||
+    lower.includes("10,000 neurons") ||
+    lower.includes("10000 neurons") ||
+    lower.includes("free allocation") ||
+    lower.includes("workers_ai_free_allocation_exceeded") ||
+    lower.includes("account limited")
+  );
+}
+
+function isCapacityError(msg) {
+  const lower = String(msg || "").toLowerCase();
+  return (
+    lower.includes("3040") ||
+    lower.includes("out of capacity") ||
+    lower.includes("temporarily exceeded")
+  );
+}
+
+function isTimeoutError(msg) {
+  const lower = String(msg || "").toLowerCase();
+  return lower.includes("3007") || lower.includes("3008") || lower.includes("timeout") || lower.includes("aborted");
+}
+
+function mapUpstreamAiError(endpoint, err, fallbackPrefix) {
+  const msg = err?.message || String(err);
+  console.error(JSON.stringify({ event: "workers_ai_error", endpoint, message: msg }));
+  if (isSafetyFlag(msg)) {
+    return jsonResponse({ ok: false, error_code: "CF_3030", error: msg }, 422);
+  }
+  if (isNeuronsQuotaError(msg)) {
+    return jsonResponse(
+      {
+        ok: false,
+        error_code: "CF_NEURONS_LIMIT",
+        error:
+          "Cloudflare Workers AI günlük ücretsiz 10.000 Neurons üst sınırına ulaşıldı. Kota her gece 00:00 UTC'de sıfırlanır; isterseniz Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz.",
+        retry_after: 3600,
+      },
+      429,
+      { "Retry-After": "3600", "X-RateLimit-Remaining": "0" }
+    );
+  }
+  if (isCapacityError(msg)) {
+    return jsonResponse(
+      {
+        ok: false,
+        error_code: "HTTP_503",
+        error: "Cloudflare Workers AI sunucuları geçici olarak yoğun (3040). Birkaç saniye sonra tekrar deneyin.",
+        retry_after: 15,
+      },
+      503,
+      { "Retry-After": "15" }
+    );
+  }
+  if (isTimeoutError(msg)) {
+    return jsonResponse(
+      {
+        ok: false,
+        error_code: "TIMEOUT",
+        error: "Cloudflare Workers AI yanıt süresi aşıldı. Lütfen tekrar deneyin.",
+      },
+      504
+    );
+  }
+  return jsonResponse(
+    { ok: false, error_code: "HTTP_500", error: `${fallbackPrefix}: ${msg}` },
+    500
+  );
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -110,8 +224,9 @@ export default {
     }
 
     const url = new URL(request.url);
-    const dailyLimit = Math.max(1, Number.parseInt(env.DAILY_LIMIT || "30", 10) || 30);
-    const enhanceLimit = Math.max(10, Number.parseInt(env.ENHANCE_LIMIT || "40", 10) || 40);
+    const dailyLimit = parseOptionalLimit(env.DAILY_LIMIT, 0);
+    const enhanceLimit = parseOptionalLimit(env.ENHANCE_LIMIT, 0);
+    const dailyNeuronsLimit = parseOptionalLimit(env.DAILY_NEURONS_LIMIT, 10000) || 10000;
 
     if (request.method === "GET" && (url.pathname === "/health" || url.pathname === "/")) {
       return jsonResponse({
@@ -122,8 +237,13 @@ export default {
           generate: MODEL_GENERATE,
           edit: MODEL_EDIT,
           enhance: MODEL_ENHANCE,
+          tts: MODEL_TTS,
+          transcribe: MODEL_WHISPER,
         },
-        daily_limit: dailyLimit,
+        daily_limit: dailyLimit > 0 ? dailyLimit : null,
+        enhance_limit: enhanceLimit > 0 ? enhanceLimit : null,
+        daily_neurons_limit: dailyNeuronsLimit,
+        limit_mode: dailyLimit > 0 ? "per_ip_images" : "cloudflare_free_max",
       });
     }
 
@@ -147,18 +267,21 @@ export default {
       const steps = Number.isFinite(rawSteps) ? Math.min(8, Math.max(1, rawSteps)) : 4;
 
       const ip = getClientIp(request);
-      const used = await readQuota(env, "img", ip);
-      if (used >= dailyLimit) {
-        return jsonResponse(
-          {
-            ok: false,
-            error_code: "HTTP_429",
-            error: `Günlük ücretsiz görsel limitine (${dailyLimit}) ulaşıldı. Yarın tekrar deneyebilir veya Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz.`,
-            retry_after: 3600,
-          },
-          429,
-          { "Retry-After": "3600", "X-RateLimit-Remaining": "0" }
-        );
+      let used = 0;
+      if (dailyLimit > 0) {
+        used = await readQuota(env, "img", ip);
+        if (used >= dailyLimit) {
+          return jsonResponse(
+            {
+              ok: false,
+              error_code: "HTTP_429",
+              error: `Günlük ücretsiz görsel limitine (${dailyLimit}) ulaşıldı. Yarın tekrar deneyebilir veya Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz.`,
+              retry_after: 3600,
+            },
+            429,
+            { "Retry-After": "3600", "X-RateLimit-Remaining": "0" }
+          );
+        }
       }
 
       try {
@@ -166,8 +289,13 @@ export default {
         if (!result || !result.image) {
           return jsonResponse({ ok: false, error_code: "HTTP_502", error: "Model görsel üretemedi." }, 502);
         }
-        const nextUsed = await incrementQuota(env, "img", ip, used);
-        const remaining = Math.max(0, dailyLimit - nextUsed);
+        let remaining = null;
+        const headers = {};
+        if (dailyLimit > 0) {
+          const nextUsed = await incrementQuota(env, "img", ip, used);
+          remaining = Math.max(0, dailyLimit - nextUsed);
+          headers["X-RateLimit-Remaining"] = String(remaining);
+        }
         return jsonResponse(
           {
             ok: true,
@@ -176,17 +304,10 @@ export default {
             remaining,
           },
           200,
-          { "X-RateLimit-Remaining": String(remaining) }
+          headers
         );
       } catch (err) {
-        const msg = err?.message || String(err);
-        if (isSafetyFlag(msg)) {
-          return jsonResponse({ ok: false, error_code: "CF_3030", error: msg }, 422);
-        }
-        return jsonResponse(
-          { ok: false, error_code: "HTTP_500", error: `Workers AI hatası: ${msg}` },
-          500
-        );
+        return mapUpstreamAiError("/generate", err, "Workers AI hatası");
       }
     }
 
@@ -215,18 +336,21 @@ export default {
       const height = clampDim(body?.height, 768);
 
       const ip = getClientIp(request);
-      const used = await readQuota(env, "img", ip);
-      if (used >= dailyLimit) {
-        return jsonResponse(
-          {
-            ok: false,
-            error_code: "HTTP_429",
-            error: `Günlük ücretsiz görsel limitine (${dailyLimit}) ulaşıldı. Yarın tekrar deneyebilir veya Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz.`,
-            retry_after: 3600,
-          },
-          429,
-          { "Retry-After": "3600", "X-RateLimit-Remaining": "0" }
-        );
+      let used = 0;
+      if (dailyLimit > 0) {
+        used = await readQuota(env, "img", ip);
+        if (used >= dailyLimit) {
+          return jsonResponse(
+            {
+              ok: false,
+              error_code: "HTTP_429",
+              error: `Günlük ücretsiz görsel limitine (${dailyLimit}) ulaşıldı. Yarın tekrar deneyebilir veya Ayarlar'dan kendi API anahtarınızı ekleyebilirsiniz.`,
+              retry_after: 3600,
+            },
+            429,
+            { "Retry-After": "3600", "X-RateLimit-Remaining": "0" }
+          );
+        }
       }
 
       try {
@@ -248,8 +372,13 @@ export default {
         if (!result || !result.image) {
           return jsonResponse({ ok: false, error_code: "HTTP_502", error: "Düzenleme modeli görsel üretemedi." }, 502);
         }
-        const nextUsed = await incrementQuota(env, "img", ip, used);
-        const remaining = Math.max(0, dailyLimit - nextUsed);
+        let remaining = null;
+        const headers = {};
+        if (dailyLimit > 0) {
+          const nextUsed = await incrementQuota(env, "img", ip, used);
+          remaining = Math.max(0, dailyLimit - nextUsed);
+          headers["X-RateLimit-Remaining"] = String(remaining);
+        }
         return jsonResponse(
           {
             ok: true,
@@ -258,17 +387,10 @@ export default {
             remaining,
           },
           200,
-          { "X-RateLimit-Remaining": String(remaining) }
+          headers
         );
       } catch (err) {
-        const msg = err?.message || String(err);
-        if (isSafetyFlag(msg)) {
-          return jsonResponse({ ok: false, error_code: "CF_3030", error: msg }, 422);
-        }
-        return jsonResponse(
-          { ok: false, error_code: "HTTP_500", error: `FLUX.2 Klein düzenleme hatası: ${msg}` },
-          500
-        );
+        return mapUpstreamAiError("/edit", err, "FLUX.2 Klein düzenleme hatası");
       }
     }
 
@@ -290,13 +412,16 @@ export default {
       }
 
       const ip = getClientIp(request);
-      const used = await readQuota(env, "enhance", ip);
-      if (used >= enhanceLimit) {
-        return jsonResponse(
-          { ok: false, error_code: "HTTP_429", error: "Günlük prompt güçlendirme limitine ulaşıldı." },
-          429,
-          { "Retry-After": "3600" }
-        );
+      let used = 0;
+      if (enhanceLimit > 0) {
+        used = await readQuota(env, "enhance", ip);
+        if (used >= enhanceLimit) {
+          return jsonResponse(
+            { ok: false, error_code: "HTTP_429", error: "Günlük prompt güçlendirme limitine ulaşıldı." },
+            429,
+            { "Retry-After": "3600" }
+          );
+        }
       }
 
       const styleHint = style && style !== "none" ? ` Style direction: ${style}.` : "";
@@ -326,13 +451,110 @@ export default {
         if (!text) {
           return jsonResponse({ ok: false, error_code: "HTTP_502", error: "Prompt güçlendirilemedi." }, 502);
         }
-        const nextUsed = await incrementQuota(env, "enhance", ip, used);
-        return jsonResponse({ ok: true, enhanced: text, remaining: Math.max(0, enhanceLimit - nextUsed) });
+        let remaining = null;
+        if (enhanceLimit > 0) {
+          const nextUsed = await incrementQuota(env, "enhance", ip, used);
+          remaining = Math.max(0, enhanceLimit - nextUsed);
+        }
+        return jsonResponse({ ok: true, enhanced: text, remaining });
       } catch (err) {
+        return mapUpstreamAiError("/enhance", err, "Prompt güçlendirme hatası");
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/tts") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ ok: false, error_code: "BAD_REQUEST", error: "Geçersiz JSON gövdesi." }, 400);
+      }
+
+      const text = String(body?.text || "").trim();
+      if (!text || text.length > 1500) {
         return jsonResponse(
-          { ok: false, error_code: "HTTP_500", error: `Prompt güçlendirme hatası: ${err?.message || String(err)}` },
-          500
+          { ok: false, error_code: "BAD_REQUEST", error: "Metin 1 ile 1500 karakter arasında olmalıdır." },
+          400
         );
+      }
+      const rawSpeaker = String(body?.speaker || "orion").trim().toLowerCase();
+      const speaker = AURA_SPEAKERS.has(rawSpeaker) ? rawSpeaker : "orion";
+
+      try {
+        const rawResp = await env.AI.run(
+          MODEL_TTS,
+          { text, speaker, encoding: "mp3" },
+          { returnRawResponse: true }
+        );
+        if (!rawResp || !rawResp.ok) {
+          let detail = `HTTP ${rawResp ? rawResp.status : "502"}`;
+          try {
+            const errTxt = await rawResp.text();
+            if (errTxt) detail = `${detail}: ${errTxt.slice(0, 300)}`;
+          } catch {}
+          throw new Error(detail);
+        }
+        const bytes = new Uint8Array(await rawResp.arrayBuffer());
+        if (!bytes.byteLength) {
+          return jsonResponse({ ok: false, error_code: "HTTP_502", error: "TTS modeli boş ses döndürdü." }, 502);
+        }
+        return jsonResponse({
+          ok: true,
+          audio_base64: uint8ArrayToBase64(bytes),
+          mime_type: "audio/mpeg",
+          speaker,
+          bytes: bytes.byteLength,
+        });
+      } catch (err) {
+        return mapUpstreamAiError("/tts", err, "Deepgram Aura-1 TTS hatası");
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/transcribe") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ ok: false, error_code: "BAD_REQUEST", error: "Geçersiz JSON gövdesi." }, 400);
+      }
+
+      const rawAudio = String(body?.audio_base64 || "").trim();
+      const cleanB64 = rawAudio.includes(",") ? rawAudio.split(",", 2)[1].trim() : rawAudio;
+      if (!cleanB64) {
+        return jsonResponse({ ok: false, error_code: "BAD_REQUEST", error: "Ses verisi (audio_base64) eksik." }, 400);
+      }
+      if (cleanB64.length > 13500000) {
+        return jsonResponse(
+          { ok: false, error_code: "BAD_REQUEST", error: "Ses dosyası çok büyük (maks ~10 MB sıkıştırılmış)." },
+          413
+        );
+      }
+
+      const rawTask = String(body?.task || "transcribe").trim().toLowerCase();
+      const task = rawTask === "translate" ? "translate" : "transcribe";
+      const rawLang = String(body?.language || "").trim().toLowerCase();
+      const aiInput = { audio: cleanB64, task };
+      if (/^[a-z]{2,3}(?:-[a-z]{2})?$/.test(rawLang)) {
+        aiInput.language = rawLang;
+      }
+
+      try {
+        const result = await env.AI.run(MODEL_WHISPER, aiInput);
+        const text = String(result?.text || "").trim();
+        const vtt = String(result?.vtt || "").trim();
+        const segments = Array.isArray(result?.segments) ? result.segments : [];
+        const wordCount = Number.isFinite(Number(result?.word_count))
+          ? Number(result.word_count)
+          : (text ? text.split(/\s+/).length : 0);
+        return jsonResponse({
+          ok: true,
+          text,
+          vtt,
+          segments,
+          word_count: wordCount,
+        });
+      } catch (err) {
+        return mapUpstreamAiError("/transcribe", err, "Whisper transkripsiyon hatası");
       }
     }
 

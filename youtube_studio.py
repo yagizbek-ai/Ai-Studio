@@ -23,6 +23,7 @@ from audio_engine import (
     load_reference_audio,
     mix_audio_into_video,
     probe_media_duration,
+    probe_media_info,
 )
 from characters import build_consistency_prompt, get_character
 from generators import (
@@ -240,22 +241,25 @@ def plan_youtube_storyboard(
         "No markdown, no commentary."
     )
 
-    # 1. Try user's Gemini key (gemini-2.5-flash)
+    # 1. Try user's Gemini key (current Flash models with fallback)
     gem_key = v.get_raw_key("gemini")
     if gem_key:
-        try:
-            resp = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gem_key}",
-                headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
-                json={"contents": [{"parts": [{"text": sys_prompt}]}]},
-                timeout=35,
-            )
-            if resp.status_code == 200:
+        for gem_model in ("gemini-helium", "gemini-3.5-flash-lite", "gemini-3.5-flash"):
+            try:
+                resp = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{gem_model}:generateContent?key={gem_key}",
+                    headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
+                    json={"contents": [{"parts": [{"text": sys_prompt}]}]},
+                    timeout=35,
+                )
+                if resp.status_code != 200:
+                    continue
                 cands = resp.json().get("candidates") or []
-                txt = (
-                    cands[0].get("content", {}).get("parts", [{}])[0].get("text", "")
-                    if cands
-                    else ""
+                parts = cands[0].get("content", {}).get("parts") or [] if cands else []
+                txt = "".join(
+                    str(p.get("text") or "")
+                    for p in parts
+                    if isinstance(p, dict) and not p.get("thought")
                 )
                 arr = _extract_json_array(txt)
                 if arr:
@@ -267,28 +271,30 @@ def plan_youtube_storyboard(
                             "total_seconds": sum(s["duration"] for s in scenes),
                             "source": "gemini",
                         }
-        except Exception:
-            pass
+            except Exception:
+                continue
 
-    # 2. Try user's OpenAI key (gpt-4o-mini)
+    # 2. Try user's OpenAI key (latest direct model first)
     oai_key = v.get_raw_key("openai")
     if oai_key:
-        try:
-            resp = requests.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {oai_key}",
-                    "Content-Type": "application/json",
-                    "User-Agent": USER_AGENT,
-                },
-                json={
-                    "model": "gpt-4o-mini",
-                    "messages": [{"role": "user", "content": sys_prompt}],
-                    "temperature": 0.7,
-                },
-                timeout=35,
-            )
-            if resp.status_code == 200:
+        for oai_model in ("gpt-4.1-mini", "gpt-4o-mini"):
+            try:
+                resp = requests.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {oai_key}",
+                        "Content-Type": "application/json",
+                        "User-Agent": USER_AGENT,
+                    },
+                    json={
+                        "model": oai_model,
+                        "messages": [{"role": "user", "content": sys_prompt}],
+                        "temperature": 0.7,
+                    },
+                    timeout=35,
+                )
+                if resp.status_code != 200:
+                    continue
                 txt = resp.json()["choices"][0]["message"]["content"]
                 arr = _extract_json_array(txt)
                 if arr:
@@ -300,8 +306,8 @@ def plan_youtube_storyboard(
                             "total_seconds": sum(s["duration"] for s in scenes),
                             "source": "openai",
                         }
-        except Exception:
-            pass
+            except Exception:
+                continue
 
     # 3. Built-in keyless offline storyboard template
     scenes = _build_template_storyboard(clean, scene_count, scene_dur, "en" if is_en else "tr", style_id)
@@ -415,10 +421,28 @@ def _finalize_scene_clip(
         video_label = "[vout]"
         input_idx += 1
 
-    if voice_path is not None and voice_path.is_file():
+    raw_has_audio = bool(probe_media_info(raw_video)["has_audio"])
+    has_voice = voice_path is not None and voice_path.is_file()
+    if has_voice and raw_has_audio:
+        cmd += ["-i", str(voice_path)]
+        filter_parts.append(
+            f"[0:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.25,"
+            f"apad=whole_dur={scene_dur:.2f},atrim=0:{scene_dur:.2f},asetpts=PTS-STARTPTS[rawa];"
+            f"[{input_idx}:a]aresample=44100,aformat=channel_layouts=stereo,volume=1.0,"
+            f"apad=whole_dur={scene_dur:.2f},atrim=0:{scene_dur:.2f},asetpts=PTS-STARTPTS[voa];"
+            f"[rawa][voa]amix=inputs=2:duration=first:normalize=0,atrim=0:{scene_dur:.2f},asetpts=PTS-STARTPTS[aout]"
+        )
+        audio_label = "[aout]"
+    elif has_voice:
         cmd += ["-i", str(voice_path)]
         filter_parts.append(
             f"[{input_idx}:a]aresample=44100,aformat=channel_layouts=stereo,"
+            f"apad=whole_dur={scene_dur:.2f},atrim=0:{scene_dur:.2f},asetpts=PTS-STARTPTS[aout]"
+        )
+        audio_label = "[aout]"
+    elif raw_has_audio:
+        filter_parts.append(
+            f"[0:a]aresample=44100,aformat=channel_layouts=stereo,"
             f"apad=whole_dur={scene_dur:.2f},atrim=0:{scene_dur:.2f},asetpts=PTS-STARTPTS[aout]"
         )
         audio_label = "[aout]"
@@ -644,9 +668,9 @@ def render_youtube_video(
             vis_prompt = build_consistency_prompt(vis_prompt, char_desc_en, scene_bible)
 
             if model_id == "local_motion":
-                img_path_str = sc.get("image_path") or ""
-                if img_path_str and Path(img_path_str).is_file():
-                    base_bytes = Path(img_path_str).read_bytes()
+                img_path_str = str(sc.get("image_path") or "").strip()
+                if img_path_str:
+                    base_bytes, _ = _load_reference_image(img_path_str)
                 elif char_img is not None:
                     base_bytes, _ = _generate_base_keyframe(
                         vis_prompt,
@@ -656,11 +680,18 @@ def render_youtube_video(
                         ref_img=char_img,
                     )
                 else:
+                    chain_ref: tuple[bytes, str] | None = None
+                    if idx > 0 and chain_prev_frame and prev_last_frame_path:
+                        try:
+                            chain_ref = _load_reference_image(prev_last_frame_path)
+                        except Exception:
+                            chain_ref = None
                     base_bytes, _ = _generate_base_keyframe(
                         vis_prompt,
                         ratio_key,
                         v,
                         resolution="high" if res_key == "1080p" else "medium",
+                        ref_img=chain_ref,
                     )
                 _render_motion_mp4(
                     base_bytes,
@@ -674,11 +705,17 @@ def render_youtube_video(
                     motion_id=sc["motion"],
                 )
             else:
-                anchor_path = (
-                    sc.get("image_path")
-                    or (str(char_entry["image_path"]) if char_entry else "")
-                    or (prev_last_frame_path if chain_prev_frame else "")
-                )
+                img_path_str = str(sc.get("image_path") or "").strip()
+                if img_path_str:
+                    _load_reference_image(img_path_str)
+                    anchor_path = img_path_str
+                elif idx > 0 and chain_prev_frame and prev_last_frame_path:
+                    anchor_path = prev_last_frame_path
+                elif char_entry:
+                    anchor_path = str(char_entry["image_path"])
+                else:
+                    anchor_path = ""
+                # vis_prompt already includes translation, style suffix, and character consistency prefix.
                 gen_res = generate_video(
                     prompt=vis_prompt,
                     mode="i2v" if anchor_path else "t2v",
@@ -687,10 +724,11 @@ def render_youtube_video(
                     duration=min(10, max(4, int(round(scene_dur)))),
                     resolution=res_key,
                     motion_id=sc["motion"],
-                    style_id=style_key,
+                    style_id="none",
                     auto_translate=False,
                     start_frame_path=anchor_path,
-                    character_id=character_id,
+                    generate_audio=bool(model["has_audio"]),
+                    character_id="",
                     seed=shared_seed,
                     vault=v,
                 )
@@ -764,7 +802,11 @@ def render_youtube_video(
                 timeout=60,
                 creationflags=_subprocess_flags(),
             )
-            has_speech_bed = merged_vo.is_file() and merged_vo.stat().st_size > 1024 and voice_id != "none"
+            has_speech_bed = (
+                merged_vo.is_file()
+                and merged_vo.stat().st_size > 1024
+                and (voice_id != "none" or bool(model["has_audio"]))
+            )
             mix_audio_into_video(
                 merged_mp4,
                 out_path,
@@ -772,6 +814,7 @@ def render_youtube_video(
                 music_path=music_file,
                 ambient_id=ambient_id,
                 target_duration=total_duration,
+                preserve_source_audio=False,
             )
         else:
             shutil.move(str(merged_mp4), str(out_path))
@@ -782,6 +825,13 @@ def render_youtube_video(
         elapsed_ms = int((time.perf_counter() - start_t) * 1000)
 
         _set_progress(active=False, current_scene=total, total_scenes=total, percent=100, phase="Tamamlandı")
+        try:
+            from usage_tracker import record_usage
+
+            prov = "local" if model_id == "local_motion" else str(model.get("provider") or "local")
+            record_usage(prov, model_id, "youtube_render", count=total)
+        except Exception:
+            pass
         return {
             "ok": True,
             "media_type": "video",
@@ -798,7 +848,7 @@ def render_youtube_video(
             "duration": round(actual_dur, 1),
             "scene_count": total,
             "fps": fps,
-            "has_audio": bool((voice_id and voice_id != "none") or has_bg),
+            "has_audio": bool((voice_id and voice_id != "none") or has_bg or model["has_audio"]),
             "model": model_id,
             "model_label": model["label"],
             "elapsed_ms": elapsed_ms,

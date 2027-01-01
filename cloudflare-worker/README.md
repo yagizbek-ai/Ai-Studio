@@ -2,8 +2,15 @@
 
 Bu klasör, **STUDIO-01** kullanıcılarının hiç API anahtarı girmeden **filigransız ve ücretsiz `FLUX.1 Schnell`** ile görsel üretebilmesi için hazır bir Cloudflare Worker içerir.
 
-- Kredi kartı gerekmez (Cloudflare günlük **10.000 neuron** ücretsiz kota verir).
-- IP başına varsayılan **günde 30 görsel** sınırı vardır (`DAILY_LIMIT`).
+- Kredi kartı gerekmez; Cloudflare Workers Free planında günlük **10.000 Neurons** ücretsiz kota verir (00:00 UTC'de sıfırlanır, kota dolunca ücret kesmez).
+- Varsayılan olarak `DAILY_LIMIT="0"` ile yapay görsel sınırı kapalıdır; uygulamadaki limit doğrudan Cloudflare'in günlük **10.000 Neurons** ücretsiz tavanıdır (~55–170 FLUX.1 Schnell görseli veya ~79 FLUX.2 Klein düzenlemesi/gün). Workers Paid plana geçilirse `DAILY_LIMIT` sayısal bir değere ayarlanabilir.
+- **Uç noktalar:**
+  - `GET /health` — servis, model listesi ve kota modu
+  - `POST /generate` — `@cf/black-forest-labs/flux-1-schnell` metinden görsel
+  - `POST /edit` — `@cf/black-forest-labs/flux-2-klein-4b` görsel düzenleme / outpaint
+  - `POST /enhance` — `@cf/meta/llama-3.3-70b-instruct-fp8-fast` prompt güçlendirme
+  - `POST /tts` — `@cf/deepgram/aura-1` metinden sese (MP3 base64)
+  - `POST /transcribe` — `@cf/openai/whisper-large-v3-turbo` ses/video transkripsiyon ve WebVTT altyazı
 - **Canlı Proxy URL:** `https://studio01-free-proxy.yagizbek-ai.workers.dev` (uygulamaya varsayılan olarak tanımlıdır).
 
 ## Kurulum (2 Yöntem)

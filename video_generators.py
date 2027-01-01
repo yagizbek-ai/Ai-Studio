@@ -18,6 +18,7 @@ from typing import Any
 
 import requests
 
+from audio_engine import probe_media_info
 from generators import (
     APIError,
     DEFAULT_CF_PROXY_URL,
@@ -52,6 +53,10 @@ HF_LTX23_SPACE_HOST = os.environ.get(
 HF_WAN_SPACE_HOST = os.environ.get(
     "STUDIO_HF_WAN_HOST",
     "https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space",
+).rstrip("/")
+HF_WAN_BACKUP_HOST = os.environ.get(
+    "STUDIO_HF_WAN_BACKUP_HOST",
+    "https://r3gm-wan2-2-fp8da-aoti-preview.hf.space",
 ).rstrip("/")
 
 GEMINI_API_REVISION = "2026-05-20"
@@ -156,9 +161,9 @@ VIDEO_MODEL_CATALOG: list[dict[str, Any]] = [
         "has_audio": True,
     },
     {
-        "id": "fal_wan_video",
-        "label": "Fal.ai — Wan 2.2 A14B",
-        "provider": "fal",
+        "id": "openai_sora2_pro",
+        "label": "OpenAI — Sora 2 Pro (HD · Sesli AI Video)",
+        "provider": "openai",
         "requires_key": True,
         "supports_t2v": True,
         "supports_i2v": True,
@@ -166,20 +171,7 @@ VIDEO_MODEL_CATALOG: list[dict[str, Any]] = [
         "supports_v2v": True,
         "supports_extend": True,
         "supports_motion": False,
-        "has_audio": False,
-    },
-    {
-        "id": "fal_kling_video",
-        "label": "Fal.ai — Kling 2.5 Turbo Pro",
-        "provider": "fal",
-        "requires_key": True,
-        "supports_t2v": True,
-        "supports_i2v": True,
-        "supports_two_frame": False,
-        "supports_v2v": True,
-        "supports_extend": True,
-        "supports_motion": False,
-        "has_audio": False,
+        "has_audio": True,
     },
     {
         "id": "openai_sora2",
@@ -195,86 +187,8 @@ VIDEO_MODEL_CATALOG: list[dict[str, Any]] = [
         "has_audio": True,
     },
     {
-        "id": "fal_veo3",
-        "label": "Fal.ai — Google Veo 3.1 (Sesli AI Video)",
-        "provider": "fal",
-        "requires_key": True,
-        "supports_t2v": True,
-        "supports_i2v": True,
-        "supports_two_frame": False,
-        "supports_v2v": True,
-        "supports_extend": True,
-        "supports_motion": False,
-        "has_audio": True,
-    },
-    {
-        "id": "fal_hailuo",
-        "label": "Fal.ai — MiniMax Hailuo 02",
-        "provider": "fal",
-        "requires_key": True,
-        "supports_t2v": True,
-        "supports_i2v": True,
-        "supports_two_frame": False,
-        "supports_v2v": True,
-        "supports_extend": True,
-        "supports_motion": False,
-        "has_audio": False,
-    },
-    {
-        "id": "fal_luma_ray2",
-        "label": "Fal.ai — Luma Dream Machine Ray 2",
-        "provider": "fal",
-        "requires_key": True,
-        "supports_t2v": True,
-        "supports_i2v": True,
-        "supports_two_frame": False,
-        "supports_v2v": True,
-        "supports_extend": True,
-        "supports_motion": False,
-        "has_audio": False,
-    },
-    {
-        "id": "runway_gen4",
-        "label": "Runway — Gen-4.5 / Gen-4 Turbo",
-        "provider": "runway",
-        "requires_key": True,
-        "supports_t2v": True,
-        "supports_i2v": True,
-        "supports_two_frame": False,
-        "supports_v2v": True,
-        "supports_extend": True,
-        "supports_motion": False,
-        "has_audio": False,
-    },
-    {
-        "id": "replicate_video",
-        "label": "Replicate — Kling 2.1 Video",
-        "provider": "replicate",
-        "requires_key": True,
-        "supports_t2v": True,
-        "supports_i2v": True,
-        "supports_two_frame": False,
-        "supports_v2v": True,
-        "supports_extend": True,
-        "supports_motion": False,
-        "has_audio": False,
-    },
-    {
-        "id": "replicate_wan_fast",
-        "label": "Replicate — Wan 2.2 Fast (Ekonomik Bulut)",
-        "provider": "replicate",
-        "requires_key": True,
-        "supports_t2v": True,
-        "supports_i2v": True,
-        "supports_two_frame": True,
-        "supports_v2v": True,
-        "supports_extend": True,
-        "supports_motion": False,
-        "has_audio": False,
-    },
-    {
         "id": "kling_direct",
-        "label": "Kling AI — Doğrudan API (v2.5 Turbo)",
+        "label": "Kling AI — Kling 3.0 (Doğrudan API · Sesli AI)",
         "provider": "kling",
         "requires_key": True,
         "supports_t2v": True,
@@ -283,20 +197,20 @@ VIDEO_MODEL_CATALOG: list[dict[str, Any]] = [
         "supports_v2v": True,
         "supports_extend": True,
         "supports_motion": False,
-        "has_audio": False,
+        "has_audio": True,
     },
     {
-        "id": "fal_ltx_fast",
-        "label": "Fal.ai — LTX-Video 13B Fast (Ekonomik Bulut)",
-        "provider": "fal",
+        "id": "kling_v26",
+        "label": "Kling AI — Kling 2.6 (Doğrudan API · Sesli AI)",
+        "provider": "kling",
         "requires_key": True,
         "supports_t2v": True,
         "supports_i2v": True,
-        "supports_two_frame": False,
+        "supports_two_frame": True,
         "supports_v2v": True,
         "supports_extend": True,
         "supports_motion": False,
-        "has_audio": False,
+        "has_audio": True,
     },
 ]
 
@@ -789,6 +703,36 @@ def _prep_video_for_upload(video_path: Path, max_side: int = 704, max_seconds: f
         tmp_path.unlink(missing_ok=True)
 
 
+def _strip_audio_track(video_path: Path) -> None:
+    """Drop the audio stream cleanly when a native-audio model is run with generate_audio=False."""
+    ffmpeg_exe = _get_ffmpeg_exe()
+    tmp_path = video_path.with_suffix(".mute.mp4")
+    cmd = [
+        ffmpeg_exe,
+        "-y",
+        "-i",
+        str(video_path),
+        "-c:v",
+        "copy",
+        "-an",
+        "-movflags",
+        "+faststart",
+        str(tmp_path),
+    ]
+    try:
+        proc = subprocess.run(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=60,
+            creationflags=_subprocess_flags(),
+        )
+        if proc.returncode == 0 and tmp_path.is_file() and tmp_path.stat().st_size > 1024:
+            tmp_path.replace(video_path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
 def _concat_videos_seamless(
     orig_path: Path,
     cont_path: Path,
@@ -797,18 +741,43 @@ def _concat_videos_seamless(
     target_h: int,
     fps: int = 24,
 ) -> None:
-    """Normalize both clips to matching even size/fps and concatenate seamlessly."""
+    """Normalize both clips to matching even size/fps (preserving audio if present) and concatenate seamlessly."""
     ffmpeg_exe = _get_ffmpeg_exe()
     even_w = target_w if target_w % 2 == 0 else target_w + 1
     even_h = target_h if target_h % 2 == 0 else target_h + 1
-    vf_pair = (
+    orig_info = probe_media_info(orig_path)
+    cont_info = probe_media_info(cont_path)
+    orig_has_a = bool(orig_info["has_audio"])
+    cont_has_a = bool(cont_info["has_audio"])
+    keep_audio = orig_has_a or cont_has_a
+
+    video_parts = (
         f"[0:v]scale={even_w}:{even_h}:force_original_aspect_ratio=increase:flags=lanczos,"
         f"crop={even_w}:{even_h},setsar=1,fps={fps},format=yuv420p[v0];"
         f"[1:v]scale={even_w}:{even_h}:force_original_aspect_ratio=increase:flags=lanczos,"
         f"crop={even_w}:{even_h},setsar=1,fps={fps},format=yuv420p[v1];"
-        "[v0][v1]concat=n=2:v=1:a=0[v]"
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if keep_audio:
+        a0_expr = (
+            "[0:a]aresample=44100,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[a0];"
+            if orig_has_a
+            else f"anullsrc=r=44100:cl=stereo,atrim=0:{max(0.1, orig_info['duration'] or 3.0):.3f},asetpts=PTS-STARTPTS[a0];"
+        )
+        a1_expr = (
+            "[1:a]aresample=44100,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[a1];"
+            if cont_has_a
+            else f"anullsrc=r=44100:cl=stereo,atrim=0:{max(0.1, cont_info['duration'] or 3.0):.3f},asetpts=PTS-STARTPTS[a1];"
+        )
+        vf_pair = f"{video_parts}{a0_expr}{a1_expr}[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]"
+        map_args = ["-map", "[v]", "-map", "[a]"]
+        audio_args = ["-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2"]
+    else:
+        vf_pair = f"{video_parts}[v0][v1]concat=n=2:v=1:a=0[v]"
+        map_args = ["-map", "[v]"]
+        audio_args = []
+
     cmd = [
         ffmpeg_exe,
         "-y",
@@ -818,8 +787,7 @@ def _concat_videos_seamless(
         str(cont_path),
         "-filter_complex",
         vf_pair,
-        "-map",
-        "[v]",
+        *map_args,
         "-c:v",
         "libx264",
         "-preset",
@@ -828,6 +796,7 @@ def _concat_videos_seamless(
         "20",
         "-pix_fmt",
         "yuv420p",
+        *audio_args,
         "-movflags",
         "+faststart",
         str(out_path),
@@ -1033,7 +1002,7 @@ def _generate_base_keyframe(
     retry_s = getattr(pol_err, "retry_after", 0) or getattr(cf_err, "retry_after", 0) or 45
     raise RateLimitError(
         "Bu video motoru metinden başlangıç karesi üretirken ücretsiz görsel kotasına takıldı "
-        "(Cloudflare günlük 30 görsel / Pollinations 45 sn limiti). "
+        "(Cloudflare günlük 10.000 Neurons ücretsiz kotası / Pollinations 45 sn limiti). "
         "Doğrudan metinden üreten LTX-Video / LTX-2.3 seçebilir veya Fotoğraftan Video modunda kendi görselinizi yükleyebilirsiniz.",
         retry_after=int(retry_s),
         code="KEYFRAME_LIMIT",
@@ -1090,7 +1059,7 @@ def _parse_gradio_sse_video(resp: requests.Response, space_host: str) -> str:
                 ):
                     raise RateLimitError(
                         "Ücretsiz ZeroGPU video kullanım kotası geçici olarak doldu veya sunucu yoğun. "
-                        "Diğer ücretsiz motoru, Çevrimdışı Hareket Motorunu deneyebilir veya Ayarlar'dan HuggingFace / Fal.ai anahtarı ekleyebilirsiniz.",
+                        "Diğer ücretsiz motoru, Çevrimdışı Hareket Motorunu deneyebilir veya Ayarlar'dan ücretsiz HuggingFace token veya kendi Gemini / OpenAI / Kling anahtarınızı ekleyebilirsiniz.",
                         retry_after=60,
                         code="HF_ZEROGPU_LIMIT",
                     )
@@ -1312,6 +1281,79 @@ def _call_hf_ltx23_free(
     return dl.content
 
 
+def _call_hf_wan_r3gm_backup(
+    file_bytes: bytes,
+    mime_type: str,
+    prompt: str,
+    duration: float,
+    headers: dict[str, str],
+    seed: int | None = None,
+) -> bytes:
+    """Fallback Wan 2.2 Space (r3gm 17-param /generate_video schema)."""
+    file_obj = _upload_to_gradio(HF_WAN_BACKUP_HOST, file_bytes, mime_type, headers)
+    dur_val = max(2.0, min(5.0, float(duration)))
+    eff_seed = int(seed) if seed is not None else 42
+    randomize_seed = seed is None
+
+    submit_resp = requests.post(
+        f"{HF_WAN_BACKUP_HOST}/gradio_api/call/generate_video",
+        headers={**headers, "Content-Type": "application/json"},
+        json={
+            "data": [
+                file_obj,
+                None,
+                prompt,
+                4,
+                DEFAULT_NEG_PROMPT,
+                dur_val,
+                1,
+                1,
+                eff_seed,
+                randomize_seed,
+                6,
+                "UniPCMultistep",
+                3.0,
+                16,
+                True,
+                True,
+                True,
+            ]
+        },
+        timeout=30,
+    )
+    if submit_resp.status_code in (429, 503):
+        raise RateLimitError(
+            "Wan 2.2 yedek sunucusu şu an yoğun veya kota sınırında.",
+            retry_after=30,
+            code=f"HTTP_{submit_resp.status_code}",
+        )
+    if submit_resp.status_code != 200:
+        raise APIError(
+            f"Wan 2.2 yedek başlatılamadı (HTTP {submit_resp.status_code}): {_extract_error(submit_resp)}",
+            code=_classify_error_code(submit_resp.status_code, submit_resp.text),
+        )
+    event_id = submit_resp.json().get("event_id")
+    if not event_id:
+        raise APIError("Wan 2.2 yedek oturum kimliği alınamadı.", code="HF_SPACE_ERROR")
+
+    sse_resp = requests.get(
+        f"{HF_WAN_BACKUP_HOST}/gradio_api/call/generate_video/{event_id}",
+        headers=headers,
+        stream=True,
+        timeout=240,
+    )
+    if sse_resp.status_code != 200:
+        raise APIError(
+            f"Wan 2.2 yedek akış hatası (HTTP {sse_resp.status_code}).",
+            code=_classify_error_code(sse_resp.status_code, sse_resp.text),
+        )
+    video_url = _parse_gradio_sse_video(sse_resp, HF_WAN_BACKUP_HOST)
+    dl = requests.get(video_url, headers=headers, timeout=120)
+    if dl.status_code != 200 or len(dl.content) < 1024:
+        raise APIError(f"Wan 2.2 yedek dosyası indirilemedi (HTTP {dl.status_code}).", code="HF_SPACE_ERROR")
+    return dl.content
+
+
 def _call_hf_wan_free(
     prompt: str,
     aspect_ratio: str,
@@ -1327,60 +1369,69 @@ def _call_hf_wan_free(
         start_img = (base_bytes, base_mime)
 
     small_bytes, small_mime = _resize_for_hf_upload(start_img[0], max_side=768)
-    file_obj = _upload_to_gradio(HF_WAN_SPACE_HOST, small_bytes, small_mime, headers)
     dur_val = max(2.0, min(5.0, float(duration)))
     eff_seed = int(seed) if seed is not None else 42
     randomize_seed = seed is None
 
-    submit_resp = requests.post(
-        f"{HF_WAN_SPACE_HOST}/gradio_api/call/generate_video",
-        headers={**headers, "Content-Type": "application/json"},
-        json={
-            "data": [
-                file_obj,
-                prompt,
-                4,
-                DEFAULT_NEG_PROMPT,
-                dur_val,
-                1,
-                1,
-                eff_seed,
-                randomize_seed,
-            ]
-        },
-        timeout=30,
-    )
-    if submit_resp.status_code in (429, 503):
-        raise RateLimitError(
-            "Wan 2.2 ücretsiz sunucusu şu an yoğun veya kota sınırında.",
-            retry_after=30,
-            code=f"HTTP_{submit_resp.status_code}",
+    primary_err: Exception | None = None
+    try:
+        file_obj = _upload_to_gradio(HF_WAN_SPACE_HOST, small_bytes, small_mime, headers)
+        submit_resp = requests.post(
+            f"{HF_WAN_SPACE_HOST}/gradio_api/call/generate_video",
+            headers={**headers, "Content-Type": "application/json"},
+            json={
+                "data": [
+                    file_obj,
+                    prompt,
+                    4,
+                    DEFAULT_NEG_PROMPT,
+                    dur_val,
+                    1,
+                    1,
+                    eff_seed,
+                    randomize_seed,
+                ]
+            },
+            timeout=30,
         )
-    if submit_resp.status_code != 200:
-        raise APIError(
-            f"Wan 2.2 başlatılamadı (HTTP {submit_resp.status_code}): {_extract_error(submit_resp)}",
-            code=_classify_error_code(submit_resp.status_code, submit_resp.text),
-        )
-    event_id = submit_resp.json().get("event_id")
-    if not event_id:
-        raise APIError("Wan 2.2 oturum kimliği alınamadı.", code="HF_SPACE_ERROR")
+        if submit_resp.status_code in (429, 503):
+            raise RateLimitError(
+                "Wan 2.2 ücretsiz sunucusu şu an yoğun veya kota sınırında.",
+                retry_after=30,
+                code=f"HTTP_{submit_resp.status_code}",
+            )
+        if submit_resp.status_code != 200:
+            raise APIError(
+                f"Wan 2.2 başlatılamadı (HTTP {submit_resp.status_code}): {_extract_error(submit_resp)}",
+                code=_classify_error_code(submit_resp.status_code, submit_resp.text),
+            )
+        event_id = submit_resp.json().get("event_id")
+        if not event_id:
+            raise APIError("Wan 2.2 oturum kimliği alınamadı.", code="HF_SPACE_ERROR")
 
-    sse_resp = requests.get(
-        f"{HF_WAN_SPACE_HOST}/gradio_api/call/generate_video/{event_id}",
-        headers=headers,
-        stream=True,
-        timeout=240,
-    )
-    if sse_resp.status_code != 200:
-        raise APIError(
-            f"Wan 2.2 akış hatası (HTTP {sse_resp.status_code}).",
-            code=_classify_error_code(sse_resp.status_code, sse_resp.text),
+        sse_resp = requests.get(
+            f"{HF_WAN_SPACE_HOST}/gradio_api/call/generate_video/{event_id}",
+            headers=headers,
+            stream=True,
+            timeout=240,
         )
-    video_url = _parse_gradio_sse_video(sse_resp, HF_WAN_SPACE_HOST)
-    dl = requests.get(video_url, headers=headers, timeout=120)
-    if dl.status_code != 200 or len(dl.content) < 1024:
-        raise APIError(f"Wan 2.2 dosyası indirilemedi (HTTP {dl.status_code}).", code="HF_SPACE_ERROR")
-    return dl.content
+        if sse_resp.status_code != 200:
+            raise APIError(
+                f"Wan 2.2 akış hatası (HTTP {sse_resp.status_code}).",
+                code=_classify_error_code(sse_resp.status_code, sse_resp.text),
+            )
+        video_url = _parse_gradio_sse_video(sse_resp, HF_WAN_SPACE_HOST)
+        dl = requests.get(video_url, headers=headers, timeout=120)
+        if dl.status_code != 200 or len(dl.content) < 1024:
+            raise APIError(f"Wan 2.2 dosyası indirilemedi (HTTP {dl.status_code}).", code="HF_SPACE_ERROR")
+        return dl.content
+    except (RateLimitError, APIError, requests.RequestException) as exc:
+        primary_err = exc
+
+    try:
+        return _call_hf_wan_r3gm_backup(small_bytes, small_mime, prompt, dur_val, headers, seed=seed)
+    except (RateLimitError, APIError, requests.RequestException):
+        raise primary_err
 
 
 def _gemini_upload_file(file_bytes: bytes, mime_type: str, display_name: str, api_key: str) -> tuple[str, str]:
@@ -1540,7 +1591,7 @@ def _call_gemini_omni_video(
                 "resolution": api_res,
             },
         },
-        timeout=360,
+        timeout=600,
     )
     if resp.status_code == 429:
         raise APIError(
@@ -1579,73 +1630,20 @@ def _call_gemini_omni_video(
     return dl.content
 
 
-def _call_fal_video_queue(
-    endpoint: str,
-    body: dict[str, Any],
-    api_key: str,
-    timeout_s: int = 360,
-) -> bytes:
-    """Submit a flat JSON job to Fal.ai async Queue REST API, poll until done, and download MP4."""
-    headers = {
-        "Authorization": f"Key {api_key}",
-        "Content-Type": "application/json",
-        "User-Agent": USER_AGENT,
-    }
-    submit_resp = requests.post(
-        f"https://queue.fal.run/{endpoint}",
-        headers=headers,
-        json=body,
-        timeout=45,
-    )
-    if submit_resp.status_code != 200:
-        detail = _extract_error(submit_resp)
-        raise APIError(
-            f"Fal.ai kuyruk hatası (HTTP {submit_resp.status_code}): {detail}",
-            code=_classify_error_code(submit_resp.status_code, detail),
+def _fit_image_exact_jpeg(img_bytes: bytes, target_w: int, target_h: int) -> bytes:
+    """Resize/crop a reference image to exact target dimensions as JPEG."""
+    from PIL import Image, ImageOps
+
+    with Image.open(io.BytesIO(img_bytes)) as im:
+        fitted = ImageOps.fit(
+            im.convert("RGB"),
+            (target_w, target_h),
+            method=Image.Resampling.LANCZOS,
+            centering=(0.5, 0.5),
         )
-    ticket = submit_resp.json()
-    status_url = str(ticket.get("status_url") or "")
-    response_url = str(ticket.get("response_url") or "")
-    if not status_url or not response_url:
-        raise APIError("Fal.ai kuyruk yanıtında takip bağlantısı bulunamadı.", code="FAL_QUEUE_FAILED")
-
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        st_resp = requests.get(status_url, headers=headers, timeout=30)
-        if st_resp.status_code not in (200, 202):
-            raise APIError(
-                f"Fal.ai durum kontrolü başarısız (HTTP {st_resp.status_code}).",
-                code="FAL_QUEUE_FAILED",
-            )
-        st_data = st_resp.json()
-        status = str(st_data.get("status") or "").upper()
-        if status == "COMPLETED":
-            break
-        if status in ("FAILED", "CANCELLED"):
-            raise APIError(
-                f"Fal.ai video üretimi başarısız oldu ({status}).",
-                code="FAL_QUEUE_FAILED",
-            )
-        time.sleep(3.0)
-    else:
-        raise APIError("Fal.ai video üretimi zaman aşımına uğradı.", code="TIMEOUT")
-
-    res_resp = requests.get(response_url, headers=headers, timeout=45)
-    if res_resp.status_code != 200:
-        raise APIError(
-            f"Fal.ai sonuç alınamadı (HTTP {res_resp.status_code}).",
-            code="FAL_QUEUE_FAILED",
-        )
-    res_data = res_resp.json()
-    video_obj = res_data.get("video") or {}
-    vid_url = video_obj.get("url") if isinstance(video_obj, dict) else ""
-    if not vid_url:
-        raise APIError("Fal.ai yanıtında video bağlantısı bulunamadı.", code="FAL_QUEUE_FAILED")
-
-    dl = requests.get(vid_url, headers={"User-Agent": USER_AGENT}, timeout=120)
-    if dl.status_code != 200 or len(dl.content) < 1024:
-        raise APIError(f"Fal.ai video dosyası indirilemedi (HTTP {dl.status_code}).", code="FAL_QUEUE_FAILED")
-    return dl.content
+        buf = io.BytesIO()
+        fitted.save(buf, format="JPEG", quality=92)
+        return buf.getvalue()
 
 
 def _call_openai_sora2(
@@ -1653,33 +1651,47 @@ def _call_openai_sora2(
     aspect_ratio: str,
     duration: int,
     api_key: str,
+    model_name: str = "sora-2",
+    resolution: str = "720p",
     start_img: tuple[bytes, str] | None = None,
     timeout_s: int = 420,
 ) -> bytes:
-    """Call OpenAI Sora 2 REST API (/v1/videos) -> poll -> download MP4 content."""
-    size = "720x1280" if aspect_ratio == "9:16" else ("1024x1024" if aspect_ratio == "1:1" else "1280x720")
-    seconds = "12" if duration >= 10 else ("8" if duration >= 6 else "4")
+    """Call OpenAI Sora 2 / Sora 2 Pro REST API (/v1/videos) -> poll -> download MP4 content."""
+    if model_name == "sora-2-pro" and resolution == "1080p":
+        sw, sh = (1080, 1920) if aspect_ratio == "9:16" else ((1024, 1024) if aspect_ratio == "1:1" else (1920, 1080))
+    else:
+        sw, sh = (720, 1280) if aspect_ratio == "9:16" else ((1024, 1024) if aspect_ratio == "1:1" else (1280, 720))
+    size = f"{sw}x{sh}"
+    if model_name == "sora-2-pro" and duration >= 14:
+        seconds = "16"
+    elif duration >= 10:
+        seconds = "12"
+    elif duration >= 6:
+        seconds = "8"
+    else:
+        seconds = "4"
     headers = {"Authorization": f"Bearer {api_key}", "User-Agent": USER_AGENT}
 
     if start_img is not None:
+        fitted_bytes = _fit_image_exact_jpeg(start_img[0], sw, sh)
         resp = requests.post(
             "https://api.openai.com/v1/videos",
             headers=headers,
-            data={"model": "sora-2", "prompt": prompt, "seconds": seconds, "size": size},
-            files={"input_reference": ("start.jpg", start_img[0], start_img[1])},
+            data={"model": model_name, "prompt": prompt, "seconds": seconds, "size": size},
+            files={"input_reference": ("start.jpg", fitted_bytes, "image/jpeg")},
             timeout=60,
         )
     else:
         resp = requests.post(
             "https://api.openai.com/v1/videos",
             headers={**headers, "Content-Type": "application/json"},
-            json={"model": "sora-2", "prompt": prompt, "seconds": seconds, "size": size},
+            json={"model": model_name, "prompt": prompt, "seconds": seconds, "size": size},
             timeout=60,
         )
     if resp.status_code != 200 and resp.status_code != 202:
         detail = _extract_error(resp)
         raise APIError(
-            f"OpenAI Sora 2 HTTP {resp.status_code}: {detail}",
+            f"OpenAI {model_name} HTTP {resp.status_code}: {detail}",
             code="OPENAI_VIDEO_FAILED" if resp.status_code >= 500 else _classify_error_code(resp.status_code, detail),
         )
     job = resp.json()
@@ -1720,228 +1732,14 @@ def _call_openai_sora2(
     return dl.content
 
 
-def _call_runway_gen4(
-    prompt: str,
-    aspect_ratio: str,
-    duration: int,
-    api_key: str,
-    start_img: tuple[bytes, str] | None = None,
-    timeout_s: int = 360,
-) -> bytes:
-    """Call Runway Developer API (gen4_turbo for I2V, gen4.5 for T2V) -> poll -> download MP4."""
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "X-Runway-Version": "2024-11-06",
-        "Content-Type": "application/json",
-        "User-Agent": USER_AGENT,
-    }
-    ratio = "720:1280" if aspect_ratio == "9:16" else ("960:960" if aspect_ratio == "1:1" else "1280:720")
-    dur = 10 if duration >= 8 else 5
-
-    if start_img is not None:
-        endpoint = "https://api.dev.runwayml.com/v1/image_to_video"
-        body: dict[str, Any] = {
-            "model": "gen4_turbo",
-            "promptImage": _to_data_url(start_img[0], start_img[1]),
-            "promptText": prompt,
-            "ratio": ratio,
-            "duration": dur,
-        }
-    else:
-        endpoint = "https://api.dev.runwayml.com/v1/text_to_video"
-        body = {
-            "model": "gen4.5",
-            "promptText": prompt,
-            "ratio": ratio,
-            "duration": dur,
-        }
-
-    resp = requests.post(endpoint, headers=headers, json=body, timeout=45)
-    if resp.status_code not in (200, 201, 202):
-        detail = _extract_error(resp)
-        raise APIError(
-            f"Runway HTTP {resp.status_code}: {detail}",
-            code="RUNWAY_FAILED" if resp.status_code >= 500 else _classify_error_code(resp.status_code, detail),
-        )
-    task_id = str(resp.json().get("id") or "")
-    if not task_id:
-        raise APIError("Runway yanıtında görev kimliği bulunamadı.", code="RUNWAY_FAILED")
-
-    deadline = time.time() + timeout_s
-    out_url = ""
-    while time.time() < deadline:
-        st_resp = requests.get(
-            f"https://api.dev.runwayml.com/v1/tasks/{task_id}",
-            headers=headers,
-            timeout=30,
-        )
-        if st_resp.status_code not in (200, 202):
-            raise APIError(f"Runway durum kontrolü hatası (HTTP {st_resp.status_code}).", code="RUNWAY_FAILED")
-        st_data = st_resp.json()
-        status = str(st_data.get("status") or "").upper()
-        if status == "SUCCEEDED":
-            outputs = st_data.get("output") or []
-            out_url = str(outputs[0] if isinstance(outputs, list) and outputs else outputs)
-            break
-        if status in ("FAILED", "CANCELLED"):
-            raise APIError(f"Runway görevi başarısız: {st_data.get('failure') or status}", code="RUNWAY_FAILED")
-        time.sleep(4.0)
-    else:
-        raise APIError("Runway video üretimi zaman aşımına uğradı.", code="TIMEOUT")
-
-    if not out_url or not out_url.startswith("http"):
-        raise APIError("Runway yanıtında video bağlantısı bulunamadı.", code="RUNWAY_FAILED")
-    dl = requests.get(out_url, headers={"User-Agent": USER_AGENT}, timeout=120)
-    if dl.status_code != 200 or len(dl.content) < 1024:
-        raise APIError(f"Runway video dosyası indirilemedi (HTTP {dl.status_code}).", code="RUNWAY_FAILED")
-    return dl.content
-
-
-def _call_replicate_video(
-    prompt: str,
-    aspect_ratio: str,
-    duration: int,
-    api_key: str,
-    start_img: tuple[bytes, str] | None = None,
-    timeout_s: int = 360,
-) -> bytes:
-    """Call Replicate Kling 2.1 model predictions API -> poll -> download MP4."""
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        "User-Agent": USER_AGENT,
-    }
-    inp: dict[str, Any] = {
-        "prompt": prompt,
-        "duration": 10 if duration >= 8 else 5,
-        "aspect_ratio": aspect_ratio if aspect_ratio in ("16:9", "9:16", "1:1") else "16:9",
-    }
-    if start_img is not None:
-        inp["start_image"] = _to_data_url(start_img[0], start_img[1])
-
-    resp = requests.post(
-        "https://api.replicate.com/v1/models/kwaivgi/kling-v2.1/predictions",
-        headers=headers,
-        json={"input": inp},
-        timeout=45,
-    )
-    if resp.status_code not in (200, 201, 202):
-        detail = _extract_error(resp)
-        raise APIError(
-            f"Replicate HTTP {resp.status_code}: {detail}",
-            code="REPLICATE_FAILED" if resp.status_code >= 500 else _classify_error_code(resp.status_code, detail),
-        )
-    data = resp.json()
-    poll_url = str((data.get("urls") or {}).get("get") or "")
-    if not poll_url:
-        raise APIError("Replicate yanıtında takip bağlantısı bulunamadı.", code="REPLICATE_FAILED")
-
-    deadline = time.time() + timeout_s
-    out_url = ""
-    while time.time() < deadline:
-        st_resp = requests.get(poll_url, headers=headers, timeout=30)
-        if st_resp.status_code not in (200, 202):
-            raise APIError(f"Replicate durum hatası (HTTP {st_resp.status_code}).", code="REPLICATE_FAILED")
-        st_data = st_resp.json()
-        status = str(st_data.get("status") or "").lower()
-        if status == "succeeded":
-            output = st_data.get("output")
-            out_url = str(output[0] if isinstance(output, list) and output else output or "")
-            break
-        if status in ("failed", "canceled"):
-            raise APIError(f"Replicate görevi başarısız: {st_data.get('error') or status}", code="REPLICATE_FAILED")
-        time.sleep(4.0)
-    else:
-        raise APIError("Replicate video üretimi zaman aşımına uğradı.", code="TIMEOUT")
-
-    if not out_url or not out_url.startswith("http"):
-        raise APIError("Replicate yanıtında video bağlantısı bulunamadı.", code="REPLICATE_FAILED")
-    dl = requests.get(out_url, headers={"User-Agent": USER_AGENT}, timeout=120)
-    if dl.status_code != 200 or len(dl.content) < 1024:
-        raise APIError(f"Replicate video dosyası indirilemedi (HTTP {dl.status_code}).", code="REPLICATE_FAILED")
-    return dl.content
-
-
-def _call_replicate_wan_fast(
-    prompt: str,
-    aspect_ratio: str,
-    duration: int,
-    resolution: str,
-    api_key: str,
-    start_img: tuple[bytes, str] | None = None,
-    end_img: tuple[bytes, str] | None = None,
-    seed: int | None = None,
-    timeout_s: int = 360,
-) -> bytes:
-    """Call economical Replicate Wan 2.2 Fast (t2v or i2v with optional last_image & seed)."""
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        "User-Agent": USER_AGENT,
-    }
-    slug = "wan-video/wan-2.2-i2v-fast" if start_img is not None else "wan-video/wan-2.2-t2v-fast"
-    inp: dict[str, Any] = {
-        "prompt": prompt,
-        "resolution": "720p" if resolution == "1080p" else "480p",
-        "num_frames": 100 if duration >= 7 else 81,
-    }
-    if start_img is not None:
-        inp["image"] = _to_data_url(start_img[0], start_img[1])
-        if end_img is not None:
-            inp["last_image"] = _to_data_url(end_img[0], end_img[1])
-    else:
-        inp["aspect_ratio"] = "9:16" if aspect_ratio == "9:16" else "16:9"
-    if seed is not None:
-        inp["seed"] = int(seed)
-
-    resp = requests.post(
-        f"https://api.replicate.com/v1/models/{slug}/predictions",
-        headers=headers,
-        json={"input": inp},
-        timeout=45,
-    )
-    if resp.status_code not in (200, 201, 202):
-        detail = _extract_error(resp)
-        raise APIError(
-            f"Replicate Wan 2.2 Fast HTTP {resp.status_code}: {detail}",
-            code="REPLICATE_FAILED" if resp.status_code >= 500 else _classify_error_code(resp.status_code, detail),
-        )
-    data = resp.json()
-    poll_url = str((data.get("urls") or {}).get("get") or "")
-    if not poll_url:
-        raise APIError("Replicate yanıtında takip bağlantısı bulunamadı.", code="REPLICATE_FAILED")
-
-    deadline = time.time() + timeout_s
-    out_url = ""
-    while time.time() < deadline:
-        st_resp = requests.get(poll_url, headers=headers, timeout=30)
-        if st_resp.status_code not in (200, 202):
-            raise APIError(f"Replicate durum hatası (HTTP {st_resp.status_code}).", code="REPLICATE_FAILED")
-        st_data = st_resp.json()
-        status = str(st_data.get("status") or "").lower()
-        if status == "succeeded":
-            output = st_data.get("output")
-            out_url = str(output[0] if isinstance(output, list) and output else output or "")
-            break
-        if status in ("failed", "canceled"):
-            raise APIError(f"Replicate görevi başarısız: {st_data.get('error') or status}", code="REPLICATE_FAILED")
-        time.sleep(3.5)
-    else:
-        raise APIError("Replicate video üretimi zaman aşımına uğradı.", code="TIMEOUT")
-
-    if not out_url or not out_url.startswith("http"):
-        raise APIError("Replicate yanıtında video bağlantısı bulunamadı.", code="REPLICATE_FAILED")
-    dl = requests.get(out_url, headers={"User-Agent": USER_AGENT}, timeout=120)
-    if dl.status_code != 200 or len(dl.content) < 1024:
-        raise APIError(f"Replicate video dosyası indirilemedi (HTTP {dl.status_code}).", code="REPLICATE_FAILED")
-    return dl.content
-
-
 def _call_kling_direct(
     prompt: str,
     aspect_ratio: str,
     duration: int,
     api_key: str,
+    model_name: str = "kling-v3",
+    resolution: str = "720p",
+    generate_audio: bool = True,
     start_img: tuple[bytes, str] | None = None,
     end_img: tuple[bytes, str] | None = None,
     timeout_s: int = 360,
@@ -1955,11 +1753,12 @@ def _call_kling_direct(
     }
     kind = "image2video" if start_img is not None else "text2video"
     body: dict[str, Any] = {
-        "model_name": "kling-v2-5-turbo",
+        "model_name": model_name,
         "prompt": prompt,
         "negative_prompt": DEFAULT_NEG_PROMPT,
         "duration": "10" if duration >= 8 else "5",
-        "mode": "std",
+        "mode": "pro" if resolution == "1080p" else "std",
+        "sound": "on" if generate_audio else "off",
     }
     if start_img is not None:
         # Kling requires raw base64 WITHOUT data:image/...;base64, prefix
@@ -2121,7 +1920,7 @@ def generate_video(
     res_key = resolution if resolution in VIDEO_RESOLUTIONS else "720p"
     ratio_key = aspect_ratio if aspect_ratio in VIDEO_RESOLUTIONS[res_key] else "16:9"
     target_w, target_h = VIDEO_RESOLUTIONS[res_key][ratio_key]
-    max_dur = 30 if model_id == "local_motion" else 15
+    max_dur = 30 if model_id == "local_motion" else (16 if model_id == "openai_sora2_pro" else 15)
     dur_int = max(3, min(max_dur, int(duration or 5)))
     motion_key = motion_id if motion_id in MOTION_MAP else "ken_burns"
     style_key = style_id if style_id in STYLE_MAP else "cinematic"
@@ -2183,6 +1982,7 @@ def generate_video(
     filename = f"{timestamp}_{_slugify(clean_prompt or motion_key, max_len=24)}{mode_tag}_{short_hex}.mp4"
     out_path = VIDEOS_DIR / filename
     cont_tmp = VIDEOS_DIR / f"_cont_{short_hex}.mp4"
+    cont_thumb = VIDEOS_DIR / f"_cont_t_{short_hex}.jpg"
     thumb_path = THUMBS_DIR / f"{out_path.stem}.jpg"
     thumb_data_url = ""
     fps = 24
@@ -2199,7 +1999,7 @@ def generate_video(
                     last_bytes,
                     None,
                     cont_tmp,
-                    thumb_path,
+                    cont_thumb,
                     target_w,
                     target_h,
                     dur_int,
@@ -2311,12 +2111,17 @@ def generate_video(
                 edit_frame = first_frame
                 if cf_cred:
                     try:
+                        edit_w, edit_h = (
+                            (512, 768)
+                            if ratio_key == "9:16"
+                            else ((768, 768) if ratio_key == "1:1" else (768, 512))
+                        )
                         edit_frame = _call_cloudflare_flux(
                             effective_prompt,
                             "medium",
                             cf_cred,
-                            width=768,
-                            height=512 if ratio_key == "16:9" else (768 if ratio_key == "1:1" else 512),
+                            width=edit_w,
+                            height=edit_h,
                             ref_image=first_frame,
                         )
                     except (APIError, RateLimitError, requests.RequestException, RuntimeError):
@@ -2349,112 +2154,11 @@ def generate_video(
             out_path.write_bytes(vid_bytes)
             thumb_data_url = ensure_video_thumbnail(out_path)
 
-        elif model_id == "fal_wan_video":
-            if eff_mode == "extend" and source_video is not None:
-                last_frame = _extract_video_frame(source_video, "last")
-                endpoint = "fal-ai/wan/v2.2-a14b/image-to-video"
-                body: dict[str, Any] = {
-                    "prompt": effective_prompt,
-                    "image_url": _to_data_url(last_frame[0], last_frame[1]),
-                    "resolution": res_key,
-                    "aspect_ratio": ratio_key,
-                }
-                if eff_seed is not None:
-                    body["seed"] = eff_seed
-                vid_bytes = _call_fal_video_queue(endpoint, body, api_key or "")
-                cont_tmp.write_bytes(vid_bytes)
-                _concat_videos_seamless(source_video, cont_tmp, out_path, target_w, target_h, fps=fps)
-            elif eff_mode == "v2v" and source_video is not None:
-                first_frame = _extract_video_frame(source_video, "first")
-                endpoint = "fal-ai/wan/v2.2-a14b/image-to-video"
-                body = {
-                    "prompt": effective_prompt,
-                    "image_url": _to_data_url(first_frame[0], first_frame[1]),
-                    "resolution": res_key,
-                    "aspect_ratio": ratio_key,
-                }
-                if eff_seed is not None:
-                    body["seed"] = eff_seed
-                vid_bytes = _call_fal_video_queue(endpoint, body, api_key or "")
-                out_path.write_bytes(vid_bytes)
-            elif effective_start_img is not None:
-                endpoint = "fal-ai/wan/v2.2-a14b/image-to-video"
-                body = {
-                    "prompt": effective_prompt,
-                    "image_url": _to_data_url(effective_start_img[0], effective_start_img[1]),
-                    "resolution": res_key,
-                    "aspect_ratio": ratio_key,
-                }
-                if eff_seed is not None:
-                    body["seed"] = eff_seed
-                vid_bytes = _call_fal_video_queue(endpoint, body, api_key or "")
-                out_path.write_bytes(vid_bytes)
-            else:
-                endpoint = "fal-ai/wan/v2.2-a14b/text-to-video"
-                body = {
-                    "prompt": effective_prompt,
-                    "resolution": res_key,
-                    "aspect_ratio": ratio_key,
-                }
-                if eff_seed is not None:
-                    body["seed"] = eff_seed
-                vid_bytes = _call_fal_video_queue(endpoint, body, api_key or "")
-                out_path.write_bytes(vid_bytes)
-            thumb_data_url = ensure_video_thumbnail(out_path)
-
-        elif model_id == "fal_kling_video":
-            kling_dur = "10" if dur_int >= 8 else "5"
-            if eff_mode == "extend" and source_video is not None:
-                last_frame = _extract_video_frame(source_video, "last")
-                endpoint = "fal-ai/kling-video/v2.5-turbo/pro/image-to-video"
-                body = {
-                    "prompt": effective_prompt,
-                    "image_url": _to_data_url(last_frame[0], last_frame[1]),
-                    "duration": kling_dur,
-                }
-                vid_bytes = _call_fal_video_queue(endpoint, body, api_key or "")
-                cont_tmp.write_bytes(vid_bytes)
-                _concat_videos_seamless(source_video, cont_tmp, out_path, target_w, target_h, fps=fps)
-            elif eff_mode == "v2v" and source_video is not None:
-                first_frame = _extract_video_frame(source_video, "first")
-                endpoint = "fal-ai/kling-video/v2.5-turbo/pro/image-to-video"
-                body = {
-                    "prompt": effective_prompt,
-                    "image_url": _to_data_url(first_frame[0], first_frame[1]),
-                    "duration": kling_dur,
-                }
-                vid_bytes = _call_fal_video_queue(endpoint, body, api_key or "")
-                out_path.write_bytes(vid_bytes)
-            elif start_img is not None:
-                endpoint = "fal-ai/kling-video/v2.5-turbo/pro/image-to-video"
-                body = {
-                    "prompt": effective_prompt,
-                    "image_url": _to_data_url(start_img[0], start_img[1]),
-                    "duration": kling_dur,
-                }
-                vid_bytes = _call_fal_video_queue(endpoint, body, api_key or "")
-                out_path.write_bytes(vid_bytes)
-            else:
-                endpoint = "fal-ai/kling-video/v2.5-turbo/pro/text-to-video"
-                body = {
-                    "prompt": effective_prompt,
-                    "duration": kling_dur,
-                    "aspect_ratio": ratio_key,
-                }
-                vid_bytes = _call_fal_video_queue(endpoint, body, api_key or "")
-                out_path.write_bytes(vid_bytes)
-            thumb_data_url = ensure_video_thumbnail(out_path)
-
         elif model_id in (
+            "openai_sora2_pro",
             "openai_sora2",
-            "fal_veo3",
-            "fal_hailuo",
-            "fal_luma_ray2",
-            "fal_ltx_fast",
             "kling_direct",
-            "runway_gen4",
-            "replicate_video",
-            "replicate_wan_fast",
+            "kling_v26",
         ):
             # Prepare optional frame for i2v / v2v / extend / Character Lock
             ref_frame: tuple[bytes, str] | None = effective_start_img
@@ -2463,72 +2167,50 @@ def generate_video(
             elif eff_mode == "v2v" and source_video is not None:
                 ref_frame = _extract_video_frame(source_video, "first")
 
-            if model_id == "openai_sora2":
-                vid_bytes = _call_openai_sora2(effective_prompt, ratio_key, dur_int, api_key or "", start_img=ref_frame)
-            elif model_id == "fal_veo3":
-                ep = "fal-ai/veo3.1/image-to-video" if ref_frame is not None else "fal-ai/veo3.1"
-                body = {
-                    "prompt": effective_prompt,
-                    "aspect_ratio": ratio_key,
-                    "resolution": res_key,
-                    "duration": f"{'8' if dur_int >= 7 else '5'}s",
-                    "generate_audio": bool(generate_audio),
-                }
-                if ref_frame is not None:
-                    body["image_url"] = _to_data_url(ref_frame[0], ref_frame[1])
-                vid_bytes = _call_fal_video_queue(ep, body, api_key or "")
-            elif model_id == "fal_hailuo":
-                ep = (
-                    "fal-ai/minimax/hailuo-02/standard/image-to-video"
-                    if ref_frame is not None
-                    else "fal-ai/minimax/hailuo-02/standard/text-to-video"
+            if model_id == "openai_sora2_pro":
+                vid_bytes = _call_openai_sora2(
+                    effective_prompt,
+                    ratio_key,
+                    dur_int,
+                    api_key or "",
+                    model_name="sora-2-pro",
+                    resolution=res_key,
+                    start_img=ref_frame,
                 )
-                body = {"prompt": effective_prompt, "prompt_optimizer": True}
-                if ref_frame is not None:
-                    body["image_url"] = _to_data_url(ref_frame[0], ref_frame[1])
-                vid_bytes = _call_fal_video_queue(ep, body, api_key or "")
-            elif model_id == "fal_luma_ray2":
-                ep = "fal-ai/luma-dream-machine/ray-2/image-to-video" if ref_frame is not None else "fal-ai/luma-dream-machine/ray-2"
-                body = {"prompt": effective_prompt, "aspect_ratio": ratio_key, "loop": False}
-                if ref_frame is not None:
-                    body["image_url"] = _to_data_url(ref_frame[0], ref_frame[1])
-                vid_bytes = _call_fal_video_queue(ep, body, api_key or "")
-            elif model_id == "fal_ltx_fast":
-                ep = (
-                    "fal-ai/ltx-video-13b-distilled/image-to-video"
-                    if ref_frame is not None
-                    else "fal-ai/ltx-video-13b-distilled"
+            elif model_id == "openai_sora2":
+                vid_bytes = _call_openai_sora2(
+                    effective_prompt,
+                    ratio_key,
+                    dur_int,
+                    api_key or "",
+                    model_name="sora-2",
+                    resolution=res_key,
+                    start_img=ref_frame,
                 )
-                body = {"prompt": effective_prompt, "aspect_ratio": ratio_key}
-                if ref_frame is not None:
-                    body["image_url"] = _to_data_url(ref_frame[0], ref_frame[1])
-                if eff_seed is not None:
-                    body["seed"] = eff_seed
-                vid_bytes = _call_fal_video_queue(ep, body, api_key or "")
-            elif model_id == "kling_direct":
+            elif model_id == "kling_v26":
                 vid_bytes = _call_kling_direct(
                     effective_prompt,
                     ratio_key,
                     dur_int,
                     api_key or "",
+                    model_name="kling-v2-6",
+                    resolution=res_key,
+                    generate_audio=bool(generate_audio),
                     start_img=ref_frame,
                     end_img=end_img if eff_mode == "i2v" else None,
                 )
-            elif model_id == "runway_gen4":
-                vid_bytes = _call_runway_gen4(effective_prompt, ratio_key, dur_int, api_key or "", start_img=ref_frame)
-            elif model_id == "replicate_wan_fast":
-                vid_bytes = _call_replicate_wan_fast(
+            else:  # kling_direct (Kling 3.0)
+                vid_bytes = _call_kling_direct(
                     effective_prompt,
                     ratio_key,
                     dur_int,
-                    res_key,
                     api_key or "",
+                    model_name="kling-v3",
+                    resolution=res_key,
+                    generate_audio=bool(generate_audio),
                     start_img=ref_frame,
                     end_img=end_img if eff_mode == "i2v" else None,
-                    seed=eff_seed,
                 )
-            else:  # replicate_video
-                vid_bytes = _call_replicate_video(effective_prompt, ratio_key, dur_int, api_key or "", start_img=ref_frame)
 
             if eff_mode == "extend" and source_video is not None:
                 cont_tmp.write_bytes(vid_bytes)
@@ -2579,6 +2261,7 @@ def generate_video(
         }
     finally:
         cont_tmp.unlink(missing_ok=True)
+        cont_thumb.unlink(missing_ok=True)
 
     if not out_path.is_file() or out_path.stat().st_size < 1024:
         out_path.unlink(missing_ok=True)
@@ -2588,8 +2271,14 @@ def generate_video(
             "error_code": "API_ERROR",
         }
 
+    # Honor the native-audio toggle even on engines that always emit an audio stream.
+    if model["has_audio"] and not generate_audio and probe_media_info(out_path)["has_audio"]:
+        try:
+            _strip_audio_track(out_path)
+        except Exception:
+            pass
+
     # Optional AI voiceover / ambient / uploaded music mixing
-    added_audio = False
     want_voice = bool(voice_id and voice_id != "none")
     want_ambient = bool(ambient_id and ambient_id != "none")
     want_music = bool(music_path)
@@ -2618,17 +2307,28 @@ def generate_video(
                     ambient_id=ambient_id if bg_file is None else "none",
                 )
                 mux_tmp.replace(out_path)
-                added_audio = True
         except APIError as exc:
+            out_path.unlink(missing_ok=True)
+            thumb_path.unlink(missing_ok=True)
             return {"ok": False, "error": str(exc), "error_code": exc.code}
         except Exception as exc:
+            out_path.unlink(missing_ok=True)
+            thumb_path.unlink(missing_ok=True)
             return {"ok": False, "error": f"Ses ekleme hatası: {exc}", "error_code": "AUDIO_FAILED"}
         finally:
             vo_tmp.unlink(missing_ok=True)
             mux_tmp.unlink(missing_ok=True)
 
+    final_info = probe_media_info(out_path)
     size_bytes = out_path.stat().st_size
     elapsed_ms = int((time.perf_counter() - start_t) * 1000)
+
+    try:
+        from usage_tracker import record_usage
+
+        record_usage(str(model.get("provider") or "local"), model_id, eff_mode)
+    except Exception:
+        pass
 
     return {
         "ok": True,
@@ -2637,16 +2337,16 @@ def generate_video(
         "rel_path": f"outputs/videos/{filename}",
         "abs_path": str(out_path),
         "thumb_data_url": thumb_data_url,
-        "width": target_w,
-        "height": target_h,
+        "width": int(final_info["width"]) or target_w,
+        "height": int(final_info["height"]) or target_h,
         "aspect_ratio": ratio_key,
         "resolution": res_key,
-        "duration": dur_int,
+        "duration": round(float(final_info["duration"]), 1) if final_info["duration"] > 0 else dur_int,
         "fps": fps,
         "motion": motion_key,
         "mode": eff_mode,
         "source_mode": eff_mode,
-        "has_audio": bool(model["has_audio"] or added_audio),
+        "has_audio": bool(final_info["has_audio"]),
         "model": model_id,
         "model_label": model["label"],
         "elapsed_ms": elapsed_ms,

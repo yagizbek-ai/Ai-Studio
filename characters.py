@@ -174,7 +174,10 @@ def save_character(
         if image_path and str(image_path).strip():
             img_bytes, _ = _load_reference_image(str(image_path).strip())
         elif video_path and str(video_path).strip():
-            img_bytes = _extract_character_frame_from_video(Path(str(video_path).strip()))
+            from video_generators import _load_reference_video
+
+            safe_video = _load_reference_video(str(video_path).strip())
+            img_bytes = _extract_character_frame_from_video(safe_video)
         else:
             return {
                 "ok": False,

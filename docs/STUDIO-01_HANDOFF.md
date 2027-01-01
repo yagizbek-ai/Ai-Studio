@@ -2,8 +2,8 @@
 
 > Bu dosya, proje bağlamı dolduğunda yeni bir sohbette **kaldığın yerden birebir aynı detayla** devam edebilmek için hazırlanmış harici teknik hafızadır. **Hiçbir API anahtarı, token veya gizli veri içermez.**
 
-- **Son Güncelleme:** 2027-01-01 (Türkiye saati ~18:15)
-- **Çalışma Klasörü:** `c:\Users\umity\OneDrive\Desktop\Gamee` *(Windows açık klasör kilidi nedeniyle `AI Studio` olarak yeniden adlandırılamadı; klasör adı `Gamee` olarak kaldı.)*
+- **Son Güncelleme:** 2027-01-01 (Türkiye saati ~20:10 — Aracı servisler kaldırıldı, doğrudan resmi API en güncel modellere geçirildi)
+- **Çalışma Klasörü:** `c:\Users\umity\OneDrive\Desktop\AI-Studio`
 - **İşletim Sistemi / Kabuk:** Windows · PowerShell 5.1 (`ExecutionPolicy` `.ps1` betiklerini engeller)
 - **Toplam Kaynak Kod:** **12.760 fiziksel satır** (boş satırlar hariç **11.768 satır**; bu handoff dosyası hariç)
 
@@ -35,14 +35,14 @@
 | Dosya | Fiziksel Satır | Boş Hariç | Görev |
 | --- | ---: | ---: | --- |
 | [main.py](file:///c:/Users/umity/OneDrive/Desktop/Gamee/main.py) | 621 | 545 | PyWebView giriş noktası ve `StudioAPI` JS köprüsü (karakter kasası, ses/müzik yükleme, YouTube storyboard/render/ilerleme dahil) |
-| [vault.py](file:///c:/Users/umity/OneDrive/Desktop/Gamee/vault.py) | 179 | 153 | `keyring` şifreli API kasası (`.vault_secret.json` yedeğiyle), **8 sağlayıcı** (`kling` dahil), maskeli dönüş (`sk-••••1234`) |
-| [generators.py](file:///c:/Users/umity/OneDrive/Desktop/Gamee/generators.py) | 1.651 | 1.505 | `MOD-01` fotoğraf üretim, düzenleme, maskeleme, pozlama/renk, stil/platform presetleri, çeviri, enhancer, saf stdlib Kling JWT (`build_kling_auth_token`), **8 sağlayıcı bağlantı testi** |
-| [video_generators.py](file:///c:/Users/umity/OneDrive/Desktop/Gamee/video_generators.py) | 2.662 | 2.470 | `MOD-02` video üretim (`t2v`, `i2v`, `v2v`, `extend`, `youtube`), **16 motor** (3 anahtarsız AI + çevrimdışı Hareket Motoru + 12 BYOK, `kling_direct` dahil), Karakter Kilidi & sabit seed, `KEYFRAME_LIMIT` koruması, FFmpeg yardımcıları |
+| [vault.py](file:///c:/Users/umity/OneDrive/Desktop/AI-Studio/vault.py) | 179 | 153 | `keyring` şifreli API kasası (`.vault_secret.json` yedeğiyle), **5 doğrudan resmi sağlayıcı** (`gemini`, `openai`, `kling`, `cloudflare`, `huggingface`), maskeli dönüş (`sk-••••1234`) |
+| [generators.py](file:///c:/Users/umity/OneDrive/Desktop/AI-Studio/generators.py) | — | — | `MOD-01` **7 fotoğraf motoru** (ücretsiz Cloudflare FLUX.1/2 & Pollinations + doğrudan `gemini-nano-banana-3`, `gemini-nano-banana-2.1`, `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare`, `hf_flux`), maskeleme, pozlama/renk, **5 sağlayıcı bağlantı testi**, `BALANCE_EXHAUSTED` sınıfı |
+| [video_generators.py](file:///c:/Users/umity/OneDrive/Desktop/AI-Studio/video_generators.py) | — | — | `MOD-02` video üretim (`t2v`, `i2v`, `v2v`, `extend`, `youtube`), **9 motor** (3 anahtarsız AI + çevrimdışı Hareket Motoru + 5 doğrudan resmi BYOK: `gemini_omni_video`, `openai_sora2_pro`, `openai_sora2`, `kling_direct` [3.0], `kling_v26` [2.6]) |
 | [characters.py](file:///c:/Users/umity/OneDrive/Desktop/Gamee/characters.py) | 277 | 232 | `./outputs/.characters/` altında kalıcı Karakter Kilidi kasası (`save_character`, `list_characters`, `delete_character`, `build_consistency_prompt`, Galeri dışı) |
 | [audio_engine.py](file:///c:/Users/umity/OneDrive/Desktop/Gamee/audio_engine.py) | 362 | 318 | Ücretsiz nöral seslendirme (`edge-tts`, 5 ses), OpenAI `tts-1` yedeği, 4 prosedürel FFmpeg ortam sesi, müzik yükleme ve AAC `192k` miks/mux |
 | [youtube_studio.py](file:///c:/Users/umity/OneDrive/Desktop/Gamee/youtube_studio.py) | 820 | 747 | Uzun YouTube video stüdyosu (`30sn–5dk`): storyboard planlayıcı, sahne zinciri (`prev_last_frame`) + ortak seed + karakter tutarlılığı, Türkçe UTF-8 altyazı, senkron TTS, `ffmpeg concat` |
 | [media_server.py](file:///c:/Users/umity/OneDrive/Desktop/Gamee/media_server.py) | 209 | 183 | Sadece `127.0.0.1` üzerinde rastgele token korumalı, HTTP `Range` (`206 Partial Content`) destekli MP4/görsel yayın sunucusu |
-| [ui/index.html](file:///c:/Users/umity/OneDrive/Desktop/Gamee/ui/index.html) | 5.590 | 5.264 | Tailwind CSS CDN + Vanilla JS tek dosya arayüz, **295 / 295 TR/EN i18n anahtarı**, Karakter Kilidi modal/paneli, doğrudan Kling AI ayarı ve **9 adımlı interaktif rehber** (`? REHBER`) |
+| [ui/index.html](file:///c:/Users/umity/OneDrive/Desktop/Gamee/ui/index.html) | 5.590+ | 5.264+ | Tailwind CSS CDN + Vanilla JS tek dosya arayüz, **300 / 300 TR/EN i18n anahtarı**, Karakter Kilidi modal/paneli, doğrudan Kling AI ayarı, tek tık yedek motor butonlu hata kartı ve **9 adımlı interaktif rehber** (`? REHBER`) |
 | [cloudflare-worker/worker.js](file:///c:/Users/umity/OneDrive/Desktop/Gamee/cloudflare-worker/worker.js) | 341 | 312 | Canlı Cloudflare Worker kaynak kodu (`/health`, `/generate`, `/edit`, `/enhance`) |
 | [README.md](file:///c:/Users/umity/OneDrive/Desktop/Gamee/README.md) | 48 | 39 | Proje özeti ve kurulum kılavuzu |
 | `requirements.txt` | 6 | 6 | `pywebview>=5.0`, `requests>=2.31.0`, `keyring>=25.0.0`, `Pillow>=10.0.0`, `imageio-ffmpeg>=0.5.1`, `edge-tts>=7.0.0` |
@@ -74,7 +74,7 @@ flowchart LR
 
 ### A. `MOD-01 // FOTOĞRAF` (Tamamen Aktif)
 - **Modeller:**
-  - *Ücretsiz & Anahtarsız #1:* **Cloudflare Workers AI** (`FLUX.1 Schnell` `/generate` + `FLUX.2 Klein 4B` `/edit`, filigransız, günlük 30 görsel limiti). Ayrıca Ayarlar'dan kendi `ACCOUNT_ID:API_TOKEN` veya Proxy URL'si girilebilir.
+  - *Ücretsiz & Anahtarsız #1:* **Cloudflare Workers AI** (`FLUX.1 Schnell` `/generate` + `FLUX.2 Klein 4B` `/edit`, filigransız, günlük 10.000 ücretsiz Neurons üst sınırı (~55–170 görsel/gün)). Ayrıca Ayarlar'dan kendi `ACCOUNT_ID:API_TOKEN` veya Proxy URL'si girilebilir.
   - *Ücretsiz & Anahtarsız #2:* **Pollinations.ai** (`model=flux`, ağ başına 45 sn'de 1 görsel limiti, canlı geri sayım sayacı `BEKLE (44s)`).
   - *BYOK:* **Google Gemini** (`gemini-3.1-flash-image` / `gemini-3.1-flash-lite-image`), **OpenAI** (`dall-e-3` + `gpt-image-1` `/v1/images/edits`), **Fal.ai** (`flux/schnell` + `flux/dev/image-to-image`), **HuggingFace** (`FLUX.1-schnell`).
 - **Yetenekler:**
@@ -94,8 +94,8 @@ flowchart LR
   2. **`i2v` — Fotoğraftan Video** (Başlangıç karesi + opsiyonel bitiş karesi; yükleme veya galeriden seçme)
   3. **`v2v` — Videoyu Düzenle** (Mevcut videonun stilini / görünümünü değiştirme)
   4. **`extend` — Videoyu Uzat** (Mevcut videonun devamını üretip kesintisiz `ffmpeg concat` ile birleştirme)
-  5. **`youtube` — YouTube / Uzun Video (`30sn–5 dk`)** ([youtube_studio.py](file:///c:/Users/umity/OneDrive/Desktop/Gamee/youtube_studio.py)):
-     - Hedef süre (`30s / 1m / 2m / 3m / 5m`), `✦ Sahnelere Böl` (çok satırlı senaryo ayrıştırma → Gemini `gemini-2.5-flash` → OpenAI `gpt-4o-mini` → yerleşik TR/EN çok sahneli şablon).
+  5. **`youtube` — YouTube / Uzun Video (`30sn–5 dk`)** ([youtube_studio.py](file:///c:/Users/umity/OneDrive/Desktop/AI-Studio/youtube_studio.py)):
+     - Hedef süre (`30s / 1m / 2m / 3m / 5m`), `✦ Sahnelere Böl` (çok satırlı senaryo ayrıştırma → Gemini `gemini-3.5-flash-lite` / `gemini-3.5-flash` / `gemini-2.5-flash-lite` → OpenAI `gpt-4o-mini` → yerleşik TR/EN çok sahneli şablon).
      - Düzenlenebilir sahne kartları (`+ Sahne Ekle`, görsel prompt, seslendirme metni, süre, kamera/hareket).
      - Her sahne için `edge-tts` senkron seslendirme (sahne süresini otomatik uzatır), seçili görsel motor (`local_motion` veya herhangi bir AI motoru), Türkçe UTF-8 destekli alt bant gömülü altyazı (Pillow + `#FF4F00` sol şerit, `arialbd.ttf`/`segoeuib.ttf`/`calibrib.ttf`).
      - Stereo AAC normalizasyonu + FFmpeg `concat=n=N:v=1:a=1` + opsiyonel arka plan ortam/müzik miksi + canlı ilerleme takibi (`get_youtube_progress`).
@@ -137,7 +137,7 @@ flowchart LR
 - **Hata Kartları:** Ham HTTP kodları yerine 3 parçalı anlaşılır Türkçe/İngilizce kartlar (`CF_3030`, `KEYFRAME_LIMIT`, `KLING_BALANCE`, `KLING_FAILED`, `HTTP_402`, `HTTP_429`, `HTTP_401/403`, `HTTP_404`, `HTTP_502/503`, `TIMEOUT`, `NETWORK`, `FFMPEG_MISSING`, `HF_ZEROGPU_LIMIT`, `GEMINI_VIDEO_BILLING`, `FAL_QUEUE_FAILED`, `OPENAI_VIDEO_FAILED`, `RUNWAY_FAILED`, `REPLICATE_FAILED`, `AUDIO_FAILED`).
 - **İnteraktif Adım Adım Rehber (`? REHBER` / `? TOUR`):** İlk açılışta (veya üst bardaki `? REHBER` butonuyla her zaman) 9 adımlı spotlight turu otomatik açılır (`studio01_tour_done`).
 - **Açılış Kartı (`DİKKAT` / `NOTICE`):** Ücretsiz limitler ve BYOK bilgisi; `Rehberi Başlat`, `Bir daha gösterme` + üst bardaki `? BİLGİ` ile tekrar açılabilir.
-- **TR / EN:** **295 / 295** tam anahtar eşitliği (`localStorage` `studio01_lang`).
+- **TR / EN:** **327 / 327** tam anahtar eşitliği (`localStorage` `studio01_lang`).
 
 ### D. Yol Haritası (Taslak Sekmeler)
 - `MOD-03 // 3D` — Henüz taslak (`Modül Hazırlanıyor`).
@@ -151,8 +151,8 @@ flowchart LR
   - **Önemli:** GitHub en son `c12a6f7` commit'ine kadar eşitlendi; sonraki tüm yerel commit'ler (`4cebcbb` ve sonrası) **yalnızca yerelde** duruyor. Kullanıcı açıkça istemedikçe GitHub'a push edilmez.
 - **Cloudflare Account ID:** `c3c57087216712c0ccdcfd35f0563084`
 - **Canlı Cloudflare Worker Proxy:** `https://studio01-free-proxy.yagizbek-ai.workers.dev`
-  - Binding: `AI`, `DAILY_LIMIT="30"` (hata `3030` veya başarısız üretimlerde kota düşmez!)
-  - Uçlar: `GET /health`, `POST /generate`, `POST /edit`, `POST /enhance` (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`)
+  - Binding: `AI`, `DAILY_LIMIT="0"`, `ENHANCE_LIMIT="0"`, `DAILY_NEURONS_LIMIT="10000"` (Cloudflare 10.000 Neurons/gün ücretsiz tavanı; `3036`/`3040` hataları temiz `429`/`503` olarak döner)
+  - Uçlar: `GET /health`, `POST /generate`, `POST /edit`, `POST /enhance` (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`), `POST /tts` (`@cf/deepgram/aura-1`), `POST /transcribe` (`@cf/openai/whisper-large-v3-turbo`)
 - **HuggingFace ZeroGPU Spaces (Ücretsiz & Anahtarsız):**
   - LTX-Video Distilled: `https://lightricks-ltx-video-distilled.hf.space`
   - Wan 2.2 14B AOTI Faster: `https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space`
@@ -193,6 +193,31 @@ flowchart LR
 6. **Windows `WinError 32` (silinen MP4 kilitli):** JS'de `resetVideoElement(el)` ile `pause(); removeAttribute('src'); load();` çağrısı ve `media_server.py`'de `with open(...)` + `Connection: close` ile çözüldü.
 7. **Cloudflare `/enhance` HTTP `502`:** `gemma-4-26b-a4b-it` yerine `@cf/meta/llama-3.3-70b-instruct-fp8-fast` ile çözüldü.
 
+8. **2027-01-01 — 12 Video Modülü Düzeltmesi Tamamlandı:**
+   - **YouTube Gemini 404:** `gemini-2.5-flash` yerine `gemini-3.5-flash-lite` → `gemini-3.5-flash` → `gemini-2.5-flash-lite` yedek zinciri + `thought` parçalarını filtreleme.
+   - **Video Uzatma (`extend`) ses kaybı:** `_concat_videos_seamless` ses akışlarını algılayıp koruyor (sessiz+sesli kombinasyonlarda `anullsrc` ekler).
+   - **Ses miksi (`mix_audio_into_video`):** Kaynak sesi (`preserve_source_audio=True`) duck ederek koruyor, anlatım videodan uzunsa `tpad` ile son kareyi uzatıp kesilmeyi önlüyor; başarısız ses miksinde yetim MP4/thumb siliniyor.
+   - **ZeroGPU yedekleme & hata kartı:** `hf_wan_free` primary hatasında 17 parametreli `r3gm` yedek Space'i deniyor; video hata kartında tek tık `Çevrimdışı Hareket Motoru`, `LTX-Video`, `Kling AI` ve `Ayarlar` geçiş butonları var.
+   - **YouTube prompt/zincir/ses tutarlılığı:** Çift stil/karakter öneki kaldırıldı; `idx > 0` için Sahne Zinciri (`prev_last_frame`) Karakter Kilidini ezmeden öncelikli kullanılıyor; `_finalize_scene_clip` motorun kendi AI sesini koruyor/seslendirmeyle miksliyor.
+   - **`.mov` & `upload_video` & güvenlik:** `main.py` `VIDEO_EXTENSIONS` içine `.mov` eklendi, `upload_video` gerçek `width`/`height`/`duration`/`has_audio`/`model="upload"` döndürüyor; `characters.save_character(video_path)` ve YouTube `image_path` `./outputs/` sınır kontrolüne alındı.
+   - **Diğer motor & arayüz düzeltmeleri:** `fal_kling_video` `effective_start_img` (Karakter Kilidi) kullanıyor; `hf_wan_free` `v2v` `9:16` artık `512×768`; `generate_audio=False` sesli modellerde sesi gerçekten şeritliyor; video silinince `btn-vid-save-char` kapanıyor; `kling_direct`/`upload`/ses/ortam EN çevirileri ve YouTube kalite grid düzeni düzeltildi.
+
+9. **2027-01-01 — Aracı Servislerin Kaldırılması & Doğrudan En Güncel Modellere Geçiş:**
+   - **Kaldırılan aracı sağlayıcılar:** `fal`, `replicate`, `runway` (`vault.py`, `generators.py`, `video_generators.py`, `ui/index.html` içinden tamamen temizlendi; `0` kalıntı).
+   - **Korunan ücretsiz motorlar:** Fotoğrafta `cloudflare_flux` + `pollinations`; videoda `hf_ltx_free`, `hf_ltx23_free`, `hf_wan_free` (yedek `r3gm` dahil) ve `local_motion` hiç değiştirilmedi.
+   - **Yükseltilen doğrudan resmi modeller:**
+     - Fotoğraf (`7` motor): `gemini-nano-banana-3` (`v1beta/interactions`, hard-mask `image_metadata`), `gemini-nano-banana-2.1`, `gpt-image-2.6-sunburst` (`gpt-image-1` 404 yedeğiyle), `gpt-image-2.6-flare`, `hf_flux`.
+     - Video (`9` motor): `gemini-omni-1.2-flash` (`timeout=600`), `sora-2-pro` (HD `1920×1080`, `16s`, otomatik boyutlandırılmış `input_reference`), `sora-2`, `kling-v3` (`mode="pro"`, `sound="on"/"off"`), `kling-v2-6`.
+     - YouTube Storyboard: `gemini-helium` → `gemini-3.5-flash-lite` → `gemini-3.5-flash` ve `gpt-4.1-mini` → `gpt-4o-mini` (tüm `gemini-2.5-*` kaldırıldı).
+   - **Yeni hata kartı:** `BALANCE_EXHAUSTED` (bakiye/kredi bitimini geçersiz anahtardan ayırır, tek tık Çevrimdışı Hareket / Ayarlar butonu sunar).
+   - **Doğrulama:** **13 / 13** kontrol geçti (`py_compile`, 5 sağlayıcı, 7 fotoğraf modeli, 9 video modeli, `0` aracı/eski kalıntı, tüm mock payload'lar, `299 / 299` TR/EN i18n).
+
+10. **2027-01-01 — Canlı ve Dokunsal Arayüz Yükseltmesi:**
+   - **Sürükle-bırak köprüsü (`main.py`):** `import_dropped_image` (≤25 MB) ve `import_dropped_video` (≤35 MB, `.mp4/.webm/.mov`, otomatik thumbnail + `probe_media_info`) eklendi.
+   - **Canlı geri bildirim & hareket (`ui/index.html`):** Kayan `#dock-indicator`, üst barda canlı sinyal ekolayzırı (`#header-live-pill`) ve tıklanabilir `X/5 API` sayacı (`#header-keys-pill`), fareyi takip eden noktalı tuval spotlight'ı, aktif render'da parlayan vizör köşeleri, 3 aşamalı render monitörü + 12 çubuklu ekolayzır (YouTube'da gerçek `%` ilerleme).
+   - **Verimlilik & düzen:** Canlı spec özet şeritleri (`#photo-spec-strip`, `#vid-spec-strip`), prompt karakter sayaçları, `Ctrl+↵` / `Alt+1..6` / `Space` / `L` kısayolları, açılır-kapanır akordeonlar (Platform, Stil, Karakter Kilidi, Ses), video sürüm geçmişi şeridi (`#vid-history-bar`), Galeri video kartlarında güvenli (`cleanupGalleryHoverVideos`) hover canlı önizleme.
+   - **Doğrulama:** **9 / 9** kontrol geçti (`py_compile`, drop köprüsü, `233` DOM ID, `32` `StudioAPI` metodu, **`327 / 327`** TR/EN i18n, `9 / 9` `TOUR_STEPS`).
+
 ---
 
 ## 7. Git Geçmişi (Öne Çıkan Son Commit'ler)
@@ -213,19 +238,38 @@ flowchart LR
 
 ---
 
-## 8. Doğrulama Durumu (2027-01-01)
+## 8. Doğrulama Durumu (2027-01-01 — Pro Upgrade Suite Sonrası)
 
-- `py_compile` (8 Python modülü: `main`, `vault`, `generators`, `media_server`, `video_generators`, `audio_engine`, `youtube_studio`, `characters`) — **BAŞARILI**
-- **Çevrimdışı / Mock Doğrulama (0 canlı API kotası tüketildi):**
-  - `CATALOG_AND_VAULT_OK: providers=8 models=16`
-  - `KLING_JWT_AND_SINGLE_KEY_OK`, `MOCK_KLING_DIRECT_T2V_I2V_OK`, `MOCK_KLING_BALANCE_OK`, `MOCK_KLING_CONN_TEST_OK`
-  - `VIDEO_MODEL_COUNT_OK: 15`, `MOCK_HF_LTX23_OK`, `MOCK_REPLICATE_WAN_FAST_OK`, `MOCK_FAL_LTX_FAST_OK`
-  - `KEYFRAME_LIMIT_AND_CHAR_FALLBACK_OK`
-  - `CHARACTERS_ROUNDTRIP_AND_GALLERY_ISOLATION_OK`, `CHARACTER_FROM_LOCAL_VIDEO_OK`
-  - `YOUTUBE_CONTINUITY_WIRING_OK` (ortak seed + `s00_last.jpg` / `s01_last.jpg` sahne zinciri)
-  - `MISSING_DOM_IDS: []`, `TR_ONLY: []`, `EN_ONLY: []`, `MISSING_DATA_I18N: []`, **`I18N_KEY_COUNT: 295 / 295`**, **`TOUR_STEPS_OK: 9`**
-  - `main.py` açılış duman testi: **BAŞARILI** (`PID 16372`)
-- *(Önceki canlı testler korunuyor: `EDGE_TTS_LIVE_OK`, `YOUTUBE_3SCENE_OK`, `hf_ltx_free` 9,9 sn, `LocalMediaServer` `200`/`206`/`403`)*
+- **Pro Upgrade Suite Eklendi (`.exe` paketleme ile `MOD-03`/`MOD-04` hariç):**
+  - `usage_tracker.py` — Cloudflare günlük 10.000 Neurons UTC sayacı, üst bar `CF X/10K` göstergesi, Ayarlar kota/BYOK USD maliyet paneli ve `Sayacı Sıfırla`.
+  - `projects_store.py` — YouTube & Timeline proje kaydet/aç/sil + yerleşik/favori `★ Şablon` prompt kütüphanesi (`./outputs/.projects/`, Galeri'den gizli).
+  - `photo_tools.py` — `4×` varyasyon ızgarası, tek tık Arka Plan Silme (`not-lain`/`bria-1.4` AI RMBG + çevrimdışı RGBA akıllı kenar silici), `2×`/`4×` Studio & AI Enhance HD/4K yükseltme, Outpainting (Genişletme) ve Poz/Kompozisyon Kilidi kenar haritası.
+  - `timeline_studio.py` — Çok kanallı FFmpeg video kurgu (`cut/fade/dissolve/wipeleft/wiperight/slideleft/smoothup/zoomin` `xfade`, kırpma, hız `0.5×–2×`, `#FF4F00` ses dalga formu, `V1/A1/A2` miks, zamanlı `T1` UTF-8 altyazılar).
+  - `video_tools.py` — Yerel `1080p`/`2K`/`4K UHD` & `60fps` video yükseltme (`hqdn3d` + `lanczos` + `cas`) + AI Dudak Senkronu (`LatentSync` Space + yerel sesli portre yedeği).
+  - `ui/pro_studio.js` + `ui/index.html` + ücretsiz HuggingFace token rehberi (`dyn.hfHint`) + `#welcome-modal` Ortak Havuz uyarısı.
+- **Otomatik `unittest` (`tests/test_studio01.py`): `9 / 9 OK (23.064s)`** (`py_compile` 14 modül, usage tracker, projects/prompts + path traversal, offline RMBG/2× upscale/pose map, FFmpeg `dissolve` timeline + Türkçe altyazı + waveform PNG, 1080p video upscale, `LocalMediaServer` MP3 Range 206, Audio Studio `local_music` / `local_sfx` / `enhance_audio` / `edge_tts` hız+ton / kitaplık, TR/EN i18n parity + `index.html` / `pro_studio.js` / `audio_studio.js` `StudioAPI` çağrıları + tüm DOM ID'leri + JS parantez dengesi).
+
+11. **2027-01-01 — Tam Kapsamlı Ses & Müzik Stüdyosu (`MOD-02B`) Tamamlandı:**
+    - `media_server.py`: `.mp3`, `.wav`, `.ogg`, `.m4a`, `.aac`, `.flac` MIME türleri eklendi (Range `206` akış aktif).
+    - `cloudflare-worker/worker.js`: `POST /tts` (`@cf/deepgram/aura-1`, 12 konuşmacı, parçalı base64) ve `POST /transcribe` (`@cf/openai/whisper-large-v3-turbo`, metin + VTT + segments) eklendi ve canlı `studio01-free-proxy` sürümüne yüklendi. Canlı smoke testi geçti (`14,263 byte` MP3 → `"Hello from Studio Zero One Audio Engine."` + `WEBVTT`).
+    - `audio_engine.py`: 10 ücretsiz neural ses (2 TR + 4 Çok Dilli TR/EN + 4 EN), `rate`/`pitch` desteği, 6 ortam yatağı (`warm_piano_pad`, `cyber_synth` eklendi) ve `gpt-4o-mini-tts` (`tts-1` yedekli).
+    - `audio_studio.py` + `ui/audio_studio.js` + `ui/index.html` + `ui/pro_studio.js`: 4 modlu sakin mat `#tab-audio` (`Seslendirme`, `Müzik`, `SFX / Foley`, `Temizle & Whisper`), `Alt+3` dock sekmesi, `#EA5A1C` dalga formu, `./outputs/audio/` kitaplığı ve tek tık `→ Video Müziği`, `→ Timeline A2`, `→ Dudak Senkron`, `→ Timeline Altyazı` aktarımları.
+    - **FFmpeg Düzeltmesi:** `aevalsrc` içindeki `mod(...)`, `pow(...)` ve `gte(...)` virgülleri `\,` olarak kaçışlandı; tüm 6 ortam ve 8 SFX sentez testi geçti.
+
+12. **2027-01-01 — Bağımsız Kurgu / Timeline Stüdyosu (`MOD-02T`) & Sürükle-Bırak Havuzu:**
+    - `main.py`: Hızlı video-only `StudioAPI.list_videos()` köprü metodu eklendi (gerçek `duration`, `width`, `height`, `video_url`, `thumb_data_url`).
+    - `ui/index.html`: `Kurgu / Timeline` modu `#vid-mode-group` içinden çıkarılıp Video panelinde ayrı `▦ Kurgu / Timeline Stüdyosunu Aç →` butonu (klip sayacı rozetiyle) ve alt dock'ta bağımsız **`Kurgu` (`Alt+3`)** sekmesi (`#tab-timeline`) olarak taşındı; Galeri lightbox'ına video için **`+ Kurgu`** butonu eklendi.
+    - `ui/pro_studio.js`: Sol panelde sürüklenebilir **Üretilen Videolar Medya Havuzu** (`+` ekle / tıkla önizle / sürükle-bırak), V1 klip kartları arası sürükleyerek sıra değiştirme, bilgisayardan MP4/WEBM/MOV sürükle-bırak katmanı, bağımsız önizleme monitörü ve `render_timeline` ilerleme çubuğu eklendi.
+
+13. **2027-01-01 — Kurgu (Timeline) Ses Düzenleme, Ses Hızı & Çoklu `A-TRACK` Ses Kanalları:**
+    - `timeline_studio.py`: `AUDIO_EXTS` içine `.flac` eklendi; `render_timeline(..., audio_tracks=...)` ile 12 adede kadar bağımsız ses parçası (`atrim`, `atempo` `0.5×–2.0×`, `aloop`, `afade` giriş/çıkış, `volume`, `adelay=ms|ms` zaman konumu, `muted`), A1/A2 hız ayarları (`voice_speed`, `music_speed`) ve `-14 LUFS` `master_loudnorm` eklendi.
+    - `main.py`: `StudioAPI.import_dropped_audio()` (≤25 MB, `.mp3/.wav/.m4a/.ogg/.aac/.flac`) ve `render_timeline(audio_tracks=...)` köprüsü eklendi.
+    - `ui/index.html` + `ui/pro_studio.js`: Sol havuzda `Videolar | Sesler` sekmeleri (`list_audio_library` sürükle-bırak), V1 klip kartlarında ses% & `M` sessiz tuşu, `A1`/`A2` hız kaydırıcıları, `-14 LUFS` onay kutusu, `A-TRACK` ses şeridi (gerçek `playbackRate` hızlı önizleme, kırpma, konum, hız, ses, fade in/out, döngü, sessiz) ve bilgisayardan ses sürükle-bırak desteği eklendi. `setTimelineMusic` çift miksi önlemek için doğrudan `A-TRACK` listesine ekliyor.
+
+14. **2027-01-01 — Prometheus Marka Geçişi & Gemini Video 429 Metin Düzeltmesi:**
+    - `main.py`, `ui/index.html`, `ui/audio_studio.js`, `README.md`: Görünen uygulama adı, pencere başlığı, üst bar, açılış modalı ve ses rozetleri **`Prometheus`** olarak güncellendi. Kayıtlı API anahtarlarını, kullanıcı ayarlarını ve canlı proxy'yi korumak için Windows Keyring servis adı (`STUDIO-01`), `localStorage` anahtarları (`studio01_*`) ve Cloudflare Worker URL'si (`studio01-free-proxy`) değiştirilmedi.
+    - `ui/index.html`: `explainError(rawMsg, errorCode, context)` güncellendi; Video sekmesinde Gemini `429` hatası artık *"görsel üretim kotası / Cloudflare"* yerine ***"video üretim kotası (Gemini Omni 1.2 Flash) / LTX-Video, LTX-2.3, Wan 2.2 veya Çevrimdışı Hareket Motoru"*** mesajını gösteriyor.
+- **Canlı Cloudflare Worker (`studio01-free-proxy.yagizbek-ai.workers.dev/health`):** `daily_limit: null`, `enhance_limit: null`, `daily_neurons_limit: 10000`, `limit_mode: "cloudflare_free_max"`.
 
 ---
 
@@ -233,13 +277,13 @@ flowchart LR
 
 Yeni bir sohbet açtığında şu mesajı yapıştırman yeterli:
 
-> `c:\Users\umity\OneDrive\Desktop\Gamee\docs\STUDIO-01_HANDOFF.md` dosyasını oku. STUDIO-01 projemize kaldığımız yerden devam edeceğiz. Önce bu dosyadaki tasarım kurallarını, mimariyi ve mevcut durumu özetle; ardından sıradaki isteğime geçelim. (GitHub'a yalnızca ben istediğimde push et.)
+> `c:\Users\umity\OneDrive\Desktop\AI-Studio\docs\STUDIO-01_HANDOFF.md` dosyasını oku. STUDIO-01 projemize kaldığımız yerden devam edeceğiz. Önce bu dosyadaki tasarım kurallarını, mimariyi ve mevcut durumu özetle; ardından sıradaki isteğime geçelim. (GitHub'a yalnızca ben istediğimde push et.)
 
 ---
 
 ## 10. Önerilen Sıradaki Geliştirmeler (Backlog)
 
-1. ZeroGPU kotası dolduğunda **otomatik yedek Space geçişi** (`r3gm/wan2-2-fp8da-aoti-preview` / `dream2589632147/Dream-wan2-2-fp8da-aoti-preview-2`) + hata kartında tek tık **"Çevrimdışı Motoru Seç"** tuşu.
+1. **Arayüzü Canlı ve Aktif Hale Getirme** (`#111111` + `#FF4F00` kimliğini koruyarak): aşamalı render ilerleme çubuğu, canlı sinyal/dalga animasyonu, motor hazır rozetleri, sürükle-bırak dosya yükleme, video sürüm geçmişi şeridi, Galeri hover video önizleme ve açılır/kapanır akordeon paneller.
 2. YouTube Studio için **AI görsel önbelleği / sahne başına farklı görsel motoru**, **tek sahne yeniden üretme (rerender)** ve **SRT altyazı dışa aktarma**.
 3. Video geçmişi / **Düzenleme öncesi-sonrası kıyaslama** (Fotoğraf sekmesindeki `history-bar` mantığı).
 4. Güncel tüm commit'lerin (`4cebcbb` → son commit) **GitHub'a senkronize edilmesi** (onay verilirse).

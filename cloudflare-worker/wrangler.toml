@@ -5,10 +5,20 @@ compatibility_date = "2026-01-01"
 [ai]
 binding = "AI"
 
-[vars]
-DAILY_LIMIT = "30"
+[observability]
+enabled = true
 
-# İsteğe bağlı: Global kesin günlük kota için bir KV namespace oluşturup yorum satırlarını açın:
+[observability.traces]
+enabled = true
+
+[vars]
+# 0 = yapay görsel sınırı yok; Cloudflare Workers Free'nin günlük 10.000 Neurons üst sınırının tamamını kullanır.
+# NOT: Workers Paid ($5/ay) plana geçerseniz sürpriz faturayı önlemek için buraya sayısal bir limit (örn. "100") yazın.
+DAILY_LIMIT = "0"
+ENHANCE_LIMIT = "0"
+DAILY_NEURONS_LIMIT = "10000"
+
+# İsteğe bağlı: Sayısal DAILY_LIMIT kullanırken global kesin IP kotası için KV namespace bağlayabilirsiniz:
 # [[kv_namespaces]]
 # binding = "RATE_LIMIT"
 # id = "YOUR_KV_NAMESPACE_ID"

@@ -17,7 +17,7 @@ except ImportError:  # pragma: no cover - fallback when keyring is missing
 
 
 SERVICE_NAME = "studio01_byok_vault"
-PROVIDERS = ("gemini", "openai", "fal", "huggingface", "cloudflare", "kling", "runway", "replicate")
+PROVIDERS = ("gemini", "openai", "kling", "cloudflare", "huggingface")
 FALLBACK_FILE = Path(__file__).resolve().parent / ".vault_secret.json"
 
 
