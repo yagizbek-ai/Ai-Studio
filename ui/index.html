@@ -162,8 +162,19 @@
       max-height: 92vh;
       width: auto;
     }
-    dialog#lightbox::backdrop {
+    dialog#lightbox::backdrop,
+    dialog#welcome-modal::backdrop {
       background: rgba(0, 0, 0, 0.82);
+    }
+
+    dialog#welcome-modal {
+      padding: 0;
+      border: 1px solid #262626;
+      border-top: 2px solid var(--accent);
+      background: #141414;
+      color: #F3F3F3;
+      max-width: min(92vw, 560px);
+      width: 100%;
     }
 
     @keyframes pulse-bar {
@@ -209,6 +220,14 @@
     </div>
 
     <div class="flex items-center gap-3">
+      <button
+        type="button"
+        id="btn-open-notice"
+        class="font-mono text-[10px] text-muted hover:text-ink hover:border-[#444444] border border-line bg-bg px-2 py-0.5 uppercase tracking-wider cursor-pointer"
+        title="Ücretsiz kullanım ve limit bilgisini göster"
+      >
+        ? BİLGİ
+      </button>
       <span id="header-vault-backend" class="hidden sm:inline font-mono text-[10px] text-muted border border-line bg-bg px-2 py-0.5 uppercase tracking-wider">
         KEYRING
       </span>
@@ -235,20 +254,54 @@
         </div>
 
         <div class="flex-1 overflow-y-auto px-5 py-4 space-y-5 pb-24">
+          <!-- Reference Image / Edit Mode Chip -->
+          <div id="edit-ref-box" class="hidden border border-accent/60 bg-accent/10 p-2.5 flex items-center gap-3">
+            <img id="edit-ref-thumb" alt="Referans" class="w-11 h-11 object-cover border border-line bg-bg shrink-0" />
+            <div class="min-w-0 flex-1">
+              <p class="font-mono text-[9px] uppercase tracking-[0.12em] text-accent">Düzenleme Modu</p>
+              <p id="edit-ref-name" class="font-mono text-[10px] text-ink truncate mt-0.5">—</p>
+            </div>
+            <button
+              type="button"
+              id="btn-clear-ref"
+              class="border border-line bg-bg hover:border-[#EF4444] hover:text-[#EF4444] text-muted font-mono text-[10px] uppercase px-2 py-1 cursor-pointer shrink-0"
+            >
+              Kaldır
+            </button>
+          </div>
+
           <!-- Prompt -->
           <div>
             <div class="flex items-center justify-between mb-2">
               <label for="prompt-input" class="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">
                 Prompt
               </label>
-              <span class="font-mono text-[10px] text-muted">Ctrl + Enter</span>
+              <button
+                type="button"
+                id="btn-enhance"
+                class="font-mono text-[10px] text-accent border border-accent/40 hover:bg-accent hover:text-[#111111] px-2 py-0.5 uppercase tracking-wider cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                title="AI ile promptu zenginleştir (ücretsiz, görsel kotasından düşmez)"
+              >
+                ✦ Güçlendir
+              </button>
             </div>
             <textarea
               id="prompt-input"
               rows="6"
-              placeholder="Örn: matte black industrial synthesizer on dark concrete desk, studio rim lighting, sharp focus, 35mm lens..."
+              placeholder="Örn: gece yağmurda mat siyah spor araba, stüdyo ışığı, keskin odak..."
               class="w-full bg-bg border border-line text-ink font-mono text-[12px] leading-relaxed p-3 resize-none placeholder:text-[#525252] select-text"
             ></textarea>
+            <label class="mt-2.5 flex items-center gap-2.5 border border-line bg-bg px-3 py-2 cursor-pointer select-none hover:border-[#3a3a3a]">
+              <input
+                type="checkbox"
+                id="auto-translate-toggle"
+                checked
+                class="w-3.5 h-3.5 accent-[#FF4F00] cursor-pointer"
+              />
+              <span class="font-mono text-[10px] uppercase tracking-[0.06em] text-ink">
+                Otomatik İngilizceye Çevir <span class="text-muted">(TR → EN)</span>
+              </span>
+            </label>
           </div>
 
           <!-- Aspect Ratio -->
@@ -261,6 +314,33 @@
               <button type="button" data-ratio="16:9" class="ratio-btn">16:9</button>
               <button type="button" data-ratio="9:16" class="ratio-btn">9:16</button>
             </div>
+          </div>
+
+          <!-- Resolution / Cost Tier -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label class="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">
+                Çözünürlük
+              </label>
+              <span class="font-mono text-[10px] text-muted">Maliyet / Kaynak</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5" id="resolution-group">
+              <button type="button" data-res="low" class="ratio-btn">512</button>
+              <button type="button" data-res="medium" class="ratio-btn active">768</button>
+              <button type="button" data-res="high" class="ratio-btn">1024</button>
+              <button type="button" data-res="fhd" class="ratio-btn">1080p</button>
+            </div>
+          </div>
+
+          <!-- Style Preset Library -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label class="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">
+                Stil Kütüphanesi
+              </label>
+              <span id="style-active-label" class="font-mono text-[10px] text-accent uppercase">Ham</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5" id="style-group"></div>
           </div>
 
           <!-- Model Selector -->
@@ -313,7 +393,7 @@
             </div>
             <div class="flex justify-between">
               <span class="text-muted">ÇÖZÜNÜRLÜK</span>
-              <span id="telemetry-res" class="text-ink">1024 × 1024</span>
+              <span id="telemetry-res" class="text-ink">768 × 768</span>
             </div>
             <div class="flex justify-between">
               <span class="text-muted">SÜRE</span>
@@ -322,6 +402,10 @@
             <div class="flex justify-between">
               <span class="text-muted">ÇIKTI DİZİNİ</span>
               <span class="text-ink">./outputs/images/</span>
+            </div>
+            <div id="telemetry-translated-row" class="hidden pt-1.5 mt-1.5 border-t border-line flex-col gap-1">
+              <span class="text-muted">ÇEVRİLEN PROMPT (EN)</span>
+              <span id="telemetry-translated" class="text-accent leading-snug break-words select-text"></span>
             </div>
           </div>
         </div>
@@ -338,6 +422,22 @@
           <div class="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              id="btn-mask-mode"
+              disabled
+              class="border border-line bg-panel hover:border-accent text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+            >
+              Bölge Seç
+            </button>
+            <button
+              type="button"
+              id="btn-edit-current"
+              disabled
+              class="border border-line bg-panel hover:border-accent text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+            >
+              Düzenle
+            </button>
+            <button
+              type="button"
               id="btn-zoom-current"
               disabled
               class="border border-line bg-panel hover:border-[#444444] text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
@@ -350,6 +450,14 @@
               class="border border-line bg-panel hover:border-accent text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer"
             >
               Klasörde Aç
+            </button>
+            <button
+              type="button"
+              id="btn-delete-current"
+              disabled
+              class="border border-line bg-panel hover:border-[#EF4444] hover:text-[#EF4444] text-muted px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+            >
+              Sil
             </button>
           </div>
         </div>
@@ -385,11 +493,27 @@
           <!-- Result Image Frame -->
           <div id="canvas-result" class="hidden flex-col items-center justify-center max-h-full max-w-full">
             <div class="border border-line bg-panel p-2 max-h-full max-w-full flex items-center justify-center">
-              <img
-                id="result-image"
-                alt="Üretilen görsel"
-                class="max-h-[calc(100vh-220px)] max-w-full object-contain block cursor-zoom-in"
-              />
+              <div class="relative inline-block leading-none">
+                <img
+                  id="result-image"
+                  alt="Üretilen görsel"
+                  class="max-h-[calc(100vh-250px)] max-w-full object-contain block cursor-zoom-in"
+                />
+                <canvas
+                  id="mask-canvas"
+                  class="hidden absolute inset-0 w-full h-full cursor-crosshair touch-none"
+                ></canvas>
+              </div>
+            </div>
+            <!-- Brush Mask Toolbar (shown only during regional editing) -->
+            <div id="mask-toolbar" class="hidden mt-2.5 border border-accent/60 bg-panel px-3 py-2 flex flex-wrap items-center gap-3 font-mono text-[10px]">
+              <span class="text-accent uppercase tracking-wider">Fırça</span>
+              <input id="mask-brush-size" type="range" min="20" max="140" value="64" class="w-24 accent-[#FF4F00] cursor-pointer" />
+              <span id="mask-brush-val" class="text-muted w-8">64px</span>
+              <span class="h-3.5 w-[1px] bg-line"></span>
+              <button type="button" id="btn-mask-clear" class="border border-line bg-bg hover:border-[#444444] text-ink px-2 py-1 uppercase cursor-pointer">Temizle</button>
+              <button type="button" id="btn-mask-cancel" class="border border-line bg-bg hover:border-[#444444] text-muted px-2 py-1 uppercase cursor-pointer">İptal</button>
+              <button type="button" id="btn-mask-apply" class="bg-accent hover:bg-[#e54700] text-[#111111] font-semibold border border-accent px-2.5 py-1 uppercase cursor-pointer">Bölgeyi Uygula</button>
             </div>
             <div id="result-meta" class="font-mono text-[10px] text-muted mt-2 tracking-wide"></div>
           </div>
@@ -608,6 +732,91 @@
     </nav>
   </main>
 
+  <!-- STARTUP NOTICE MODAL (DİKKAT) -->
+  <dialog id="welcome-modal" aria-labelledby="welcome-modal-title">
+    <div class="flex flex-col">
+      <!-- Header -->
+      <div class="border-b border-line bg-panel px-6 py-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="bg-accent text-[#111111] font-mono font-semibold text-[10px] uppercase tracking-[0.14em] px-2 py-1">
+            DİKKAT
+          </span>
+          <h2 id="welcome-modal-title" class="text-base font-semibold tracking-tight text-ink">
+            Ücretsiz Kullanım &amp; Limit Bilgisi
+          </h2>
+        </div>
+        <span class="font-mono text-[10px] text-muted uppercase tracking-wider shrink-0">STUDIO-01</span>
+      </div>
+
+      <!-- Body -->
+      <div class="px-6 py-5 space-y-3 bg-[#141414]">
+        <p class="text-xs text-muted leading-relaxed">
+          Uygulamayı kurulumdan hemen sonra <span class="text-ink font-medium">API anahtarı girmeden</span> ücretsiz kullanmaya başlayabilirsiniz. Mevcut limitler ve seçenekler aşağıdadır:
+        </p>
+
+        <div class="border border-line bg-bg p-3.5 space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] font-medium text-ink">Cloudflare Workers AI · FLUX.1 Schnell</span>
+            <span class="font-mono text-[9px] uppercase tracking-wider text-accent border border-accent/40 px-1.5 py-0.5">Filigransız</span>
+          </div>
+          <p class="text-xs text-muted leading-relaxed">
+            Anahtarsız çalışır; sıfırdan üretim (<span class="text-ink font-mono">FLUX.1 Schnell</span>) ve <span class="text-ink">fotoğraf düzenleme / bölgesel seçim</span> (<span class="text-ink font-mono">FLUX.2 Klein 4B</span>) destekler. Günlük <span class="text-ink font-mono">10 görsel</span> hakkınız bulunur.
+          </p>
+        </div>
+
+        <div class="border border-line bg-bg p-3.5 space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] font-medium text-ink">Pollinations.ai · Flux</span>
+            <span class="font-mono text-[9px] uppercase tracking-wider text-muted border border-line px-1.5 py-0.5">Yedek Ücretsiz</span>
+          </div>
+          <p class="text-xs text-muted leading-relaxed">
+            Anahtarsız ikinci ücretsiz seçenektir. Ağ başına <span class="text-ink font-mono">45 saniyede 1 görsel</span> sınırı vardır ve köşede küçük filigran içerir.
+          </p>
+        </div>
+
+        <div class="border border-line bg-bg p-3.5 space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] font-medium text-ink">Kendi API Anahtarın (BYOK)</span>
+            <span class="font-mono text-[9px] uppercase tracking-wider text-[#22C55E] border border-[#22C55E]/40 px-1.5 py-0.5">Sınırsız</span>
+          </div>
+          <p class="text-xs text-muted leading-relaxed">
+            Günlük limit olmadan üretim ve <span class="text-ink">görsel düzenleme</span> için <span class="text-ink font-mono">Ayarlar</span> sekmesinden kendi Gemini, OpenAI, Fal.ai, HuggingFace veya Cloudflare anahtarınızı ekleyebilirsiniz. Anahtarlar yalnızca cihazınızda şifreli kasada saklanır.
+          </p>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="border-t border-line bg-panel px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <label class="flex items-center gap-2 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            id="welcome-dont-show"
+            class="w-3.5 h-3.5 accent-[#FF4F00] cursor-pointer"
+          />
+          <span class="font-mono text-[10px] uppercase tracking-[0.06em] text-muted hover:text-ink">
+            Bir daha gösterme
+          </span>
+        </label>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="welcome-goto-settings"
+            class="border border-line bg-bg hover:border-[#444444] text-ink font-mono text-[11px] uppercase tracking-wider px-3 py-2 cursor-pointer"
+          >
+            Ayarlara Git
+          </button>
+          <button
+            type="button"
+            id="welcome-ok"
+            class="bg-accent hover:bg-[#e54700] text-[#111111] font-mono font-semibold text-[11px] uppercase tracking-wider px-4 py-2 border border-accent cursor-pointer"
+          >
+            Anladım, Başla
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <!-- LIGHTBOX PREVIEW DIALOG -->
   <dialog id="lightbox">
     <div class="flex flex-col max-h-[92vh]">
@@ -616,10 +825,24 @@
         <div class="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            id="lightbox-edit"
+            class="border border-line bg-bg hover:border-accent text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer"
+          >
+            Düzenle
+          </button>
+          <button
+            type="button"
             id="lightbox-open-folder"
             class="border border-line bg-bg hover:border-accent text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer"
           >
             Klasörde Aç
+          </button>
+          <button
+            type="button"
+            id="lightbox-delete"
+            class="border border-line bg-bg hover:border-[#EF4444] hover:text-[#EF4444] text-muted px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer"
+          >
+            Sil
           </button>
           <button
             type="button"
@@ -640,27 +863,58 @@
   <script>
     (() => {
       const PROVIDER_META = [
-        { id: 'gemini', name: 'Google Gemini', model: 'Imagen 3', placeholder: 'AIza...' },
+        {
+          id: 'cloudflare',
+          name: 'Cloudflare Workers AI',
+          model: 'FLUX.1 Schnell (Ücretsiz · Filigransız)',
+          placeholder: 'https://...workers.dev  veya  ACCOUNT_ID:API_TOKEN',
+          hint: 'Proxy URL (https://...) veya doğrudan ACCOUNT_ID:API_TOKEN girebilirsiniz.',
+        },
+        { id: 'gemini', name: 'Google Gemini', model: '3.1 Flash Image (Nano Banana 2)', placeholder: 'AIza...' },
         { id: 'openai', name: 'OpenAI', model: 'DALL-E 3', placeholder: 'sk-...' },
         { id: 'fal', name: 'Fal.ai', model: 'FLUX.1 Schnell', placeholder: 'fal-key...' },
         { id: 'huggingface', name: 'HuggingFace', model: 'FLUX.1 Schnell', placeholder: 'hf_...' },
       ];
 
-      const RATIO_RES = {
-        '1:1': '1024 × 1024',
-        '16:9': '1280 × 720',
-        '9:16': '720 × 1280',
+      const RES_MAP = {
+        low: { '1:1': '512 × 512', '16:9': '640 × 384', '9:16': '384 × 640' },
+        medium: { '1:1': '768 × 768', '16:9': '960 × 544', '9:16': '544 × 960' },
+        high: { '1:1': '1024 × 1024', '16:9': '1280 × 720', '9:16': '720 × 1280' },
+        fhd: { '1:1': '1920 × 1920', '16:9': '1920 × 1080', '9:16': '1080 × 1920' },
       };
+
+      const DEFAULT_STYLES = [
+        { id: 'none', label: 'Ham' },
+        { id: 'cinematic', label: 'Sinematik' },
+        { id: 'product', label: 'Ürün Stüdyo' },
+        { id: 'render3d', label: '3D Render' },
+        { id: 'architecture', label: 'Mimari' },
+        { id: 'analog', label: 'Analog Film' },
+        { id: 'anime', label: 'İllüstrasyon' },
+        { id: 'mono', label: 'Siyah-Beyaz' },
+      ];
 
       const state = {
         api: null,
         activeTab: 'photo',
         aspectRatio: '1:1',
+        resolution: 'medium',
+        styleId: 'none',
         generating: false,
+        enhancing: false,
         timerId: null,
+        cooldownId: null,
+        cooldownLeft: 0,
         startTime: 0,
         currentImage: null,
-        lightboxPath: '',
+        referenceImage: null,
+        maskDataUrl: '',
+        maskMode: false,
+        maskHasStrokes: false,
+        maskDrawing: false,
+        maskBinaryCanvas: null,
+        lightboxItem: null,
+        deleteTimers: {},
       };
 
       // --- DOM helpers ---
@@ -716,12 +970,254 @@
         updateModelHint();
       }
 
+      function updateResolutionLabel() {
+        const table = RES_MAP[state.resolution] || RES_MAP.medium;
+        $('telemetry-res').textContent = table[state.aspectRatio] || '768 × 768';
+      }
+
+      function syncGenerateButtonLabel() {
+        if (state.generating) {
+          $('btn-generate-label').textContent = 'ÜRETİLİYOR...';
+        } else if (state.cooldownLeft > 0) {
+          $('btn-generate-label').textContent = `BEKLE (${state.cooldownLeft}s)`;
+        } else {
+          $('btn-generate-label').textContent = state.referenceImage ? 'DÜZENLE' : 'ÜRET';
+        }
+      }
+
+      function renderStyles(styles) {
+        const list = (styles && styles.length) ? styles : DEFAULT_STYLES;
+        const container = $('style-group');
+        while (container.firstChild) container.removeChild(container.firstChild);
+        list.forEach((s) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.style = s.id;
+          btn.className = s.id === state.styleId ? 'ratio-btn active text-[11px] py-2' : 'ratio-btn text-[11px] py-2';
+          btn.textContent = s.label;
+          btn.addEventListener('click', () => {
+            state.styleId = s.id;
+            $('style-active-label').textContent = s.label;
+            container.querySelectorAll('button[data-style]').forEach((b) => {
+              b.classList.toggle('active', b === btn);
+            });
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      async function handleEnhance() {
+        if (!state.api || state.enhancing) return;
+        const prompt = $('prompt-input').value.trim();
+        if (!prompt) {
+          setError('Güçlendirmek için önce kısa bir prompt yazın.');
+          $('prompt-input').focus();
+          return;
+        }
+        setError('');
+        state.enhancing = true;
+        const btn = $('btn-enhance');
+        btn.disabled = true;
+        btn.textContent = 'YAZILIYOR...';
+        try {
+          const res = await state.api.enhance_prompt(prompt, state.styleId);
+          if (res && res.ok && res.enhanced) {
+            $('prompt-input').value = res.enhanced;
+            $('telemetry-state').textContent = res.source === 'ai' ? 'AI GÜÇLENDİRDİ' : 'STİL EKLENDİ';
+          } else {
+            setError((res && res.error) || 'Prompt güçlendirilemedi.');
+          }
+        } catch (err) {
+          setError(`Güçlendirme hatası: ${err && err.message ? err.message : String(err)}`);
+        } finally {
+          state.enhancing = false;
+          btn.disabled = false;
+          btn.textContent = '✦ Güçlendir';
+        }
+      }
+
+      function exitMaskMode() {
+        state.maskMode = false;
+        state.maskDrawing = false;
+        $('mask-canvas').classList.add('hidden');
+        $('mask-toolbar').classList.add('hidden');
+        $('mask-toolbar').classList.remove('flex');
+        $('result-image').classList.add('cursor-zoom-in');
+        $('btn-mask-mode').textContent = 'Bölge Seç';
+      }
+
+      function clearMaskCanvases() {
+        const mc = $('mask-canvas');
+        const mctx = mc.getContext('2d');
+        mctx.clearRect(0, 0, mc.width, mc.height);
+        if (state.maskBinaryCanvas) {
+          const bctx = state.maskBinaryCanvas.getContext('2d');
+          bctx.fillStyle = '#000000';
+          bctx.fillRect(0, 0, state.maskBinaryCanvas.width, state.maskBinaryCanvas.height);
+        }
+        state.maskHasStrokes = false;
+      }
+
+      function enterMaskMode() {
+        const img = $('result-image');
+        if (!state.currentImage || !img.naturalWidth || !img.naturalHeight) return;
+        const mc = $('mask-canvas');
+        mc.width = img.naturalWidth;
+        mc.height = img.naturalHeight;
+        const bin = document.createElement('canvas');
+        bin.width = img.naturalWidth;
+        bin.height = img.naturalHeight;
+        state.maskBinaryCanvas = bin;
+        clearMaskCanvases();
+
+        state.maskMode = true;
+        mc.classList.remove('hidden');
+        $('mask-toolbar').classList.remove('hidden');
+        $('mask-toolbar').classList.add('flex');
+        img.classList.remove('cursor-zoom-in');
+        $('btn-mask-mode').textContent = 'Seçim Açık';
+      }
+
+      function paintMaskAt(ev) {
+        const mc = $('mask-canvas');
+        const rect = mc.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const scaleX = mc.width / rect.width;
+        const scaleY = mc.height / rect.height;
+        const x = (ev.clientX - rect.left) * scaleX;
+        const y = (ev.clientY - rect.top) * scaleY;
+        const brushPx = Number($('mask-brush-size').value) || 64;
+        const radius = (brushPx * Math.max(scaleX, scaleY)) / 2;
+
+        const mctx = mc.getContext('2d');
+        mctx.fillStyle = 'rgba(255, 79, 0, 0.50)';
+        mctx.beginPath();
+        mctx.arc(x, y, radius, 0, Math.PI * 2);
+        mctx.fill();
+
+        if (state.maskBinaryCanvas) {
+          const bctx = state.maskBinaryCanvas.getContext('2d');
+          bctx.fillStyle = '#FFFFFF';
+          bctx.beginPath();
+          bctx.arc(x, y, radius, 0, Math.PI * 2);
+          bctx.fill();
+        }
+        state.maskHasStrokes = true;
+      }
+
+      function setReferenceImage(item, maskDataUrl = '') {
+        if (!item || !item.abs_path) {
+          state.referenceImage = null;
+          state.maskDataUrl = '';
+          $('edit-ref-box').classList.add('hidden');
+          $('prompt-input').placeholder = 'Örn: gece yağmurda mat siyah spor araba, stüdyo ışığı, keskin odak...';
+        } else {
+          state.referenceImage = {
+            abs_path: item.abs_path,
+            filename: item.filename,
+            data_url: item.data_url,
+          };
+          state.maskDataUrl = maskDataUrl || '';
+          $('edit-ref-thumb').src = item.data_url;
+          $('edit-ref-name').textContent = state.maskDataUrl
+            ? `[BÖLGESEL MASKE] ${item.filename}`
+            : item.filename;
+          $('edit-ref-box').classList.remove('hidden');
+          $('prompt-input').placeholder = state.maskDataUrl
+            ? 'Örn: seçili bölgedeki rengi turuncuya çevir, ışığı güçlendir...'
+            : 'Örn: arka planı karanlık stüdyo yap, ışığı turuncuya çevir...';
+        }
+        syncGenerateButtonLabel();
+      }
+
+      function resetDeleteConfirm(btn, defaultLabel) {
+        if (state.deleteTimers[btn.id]) {
+          clearTimeout(state.deleteTimers[btn.id]);
+          delete state.deleteTimers[btn.id];
+        }
+        btn.dataset.confirm = '';
+        btn.textContent = defaultLabel;
+        btn.classList.remove('border-[#EF4444]', 'text-[#EF4444]');
+      }
+
+      async function handleDeleteImage(btn, absPath, defaultLabel) {
+        if (!state.api || !absPath) return;
+        if (btn.dataset.confirm !== 'yes') {
+          btn.dataset.confirm = 'yes';
+          btn.textContent = 'Onayla?';
+          btn.classList.add('border-[#EF4444]', 'text-[#EF4444]');
+          state.deleteTimers[btn.id] = setTimeout(() => {
+            resetDeleteConfirm(btn, defaultLabel);
+          }, 3000);
+          return;
+        }
+        resetDeleteConfirm(btn, defaultLabel);
+        const res = await state.api.delete_image(absPath);
+        if (!res || !res.ok) {
+          setError((res && res.error) || 'Görsel silinemedi.');
+          return;
+        }
+        if (state.currentImage && state.currentImage.abs_path === absPath) {
+          exitMaskMode();
+          state.currentImage = null;
+          $('canvas-filename').textContent = '—';
+          $('btn-zoom-current').disabled = true;
+          $('btn-mask-mode').disabled = true;
+          $('btn-edit-current').disabled = true;
+          $('btn-delete-current').disabled = true;
+          setCanvasMode('empty');
+          $('telemetry-state').textContent = 'SİLİNDİ';
+        }
+        if (state.referenceImage && state.referenceImage.abs_path === absPath) {
+          setReferenceImage(null);
+        }
+        if ($('lightbox').open) {
+          $('lightbox').close();
+        }
+        if (state.activeTab === 'gallery') {
+          loadGallery();
+        }
+      }
+
+      function clearCooldown() {
+        if (state.cooldownId) {
+          clearInterval(state.cooldownId);
+          state.cooldownId = null;
+        }
+        state.cooldownLeft = 0;
+        if (!state.generating) {
+          $('btn-generate').disabled = false;
+          syncGenerateButtonLabel();
+        }
+      }
+
+      function startCooldown(seconds) {
+        clearCooldown();
+        const total = Math.max(1, Math.round(Number(seconds) || 45));
+        state.cooldownLeft = total;
+        $('btn-generate').disabled = true;
+        $('btn-generate-label').textContent = `BEKLE (${state.cooldownLeft}s)`;
+        state.cooldownId = setInterval(() => {
+          state.cooldownLeft -= 1;
+          if (state.cooldownLeft <= 0) {
+            clearCooldown();
+            $('telemetry-state').textContent = 'HAZIR';
+          } else {
+            $('btn-generate-label').textContent = `BEKLE (${state.cooldownLeft}s)`;
+          }
+        }, 1000);
+      }
+
       function updateModelHint() {
         const val = $('model-select').value;
         const hint = $('model-hint');
         if (val === 'pollinations') {
-          hint.textContent = 'Varsayılan servis anahtar gerektirmez.';
+          hint.textContent = 'Ücretsiz servis: ağ başına ~45 sn’de 1 görsel limiti vardır.';
+        } else if (val === 'cloudflare_flux') {
+          clearCooldown();
+          hint.textContent = 'Ücretsiz & filigransız! Üretim (FLUX.1) ve düzenleme (FLUX.2 Klein) destekler.';
         } else {
+          clearCooldown();
           hint.textContent = 'Seçili model yerel kasadaki API anahtarınızla çalışır.';
         }
       }
@@ -746,7 +1242,7 @@
       }
 
       async function handleGenerate() {
-        if (!state.api || state.generating) return;
+        if (!state.api || state.generating || state.cooldownLeft > 0) return;
         const prompt = $('prompt-input').value.trim();
         if (!prompt) {
           setError('Lütfen bir prompt girin.');
@@ -754,12 +1250,15 @@
           return;
         }
 
+        const autoTranslate = $('auto-translate-toggle').checked;
         setError('');
         state.generating = true;
         $('btn-generate').disabled = true;
         $('btn-generate-label').textContent = 'ÜRETİLİYOR...';
         $('telemetry-state').textContent = 'İŞLENİYOR';
         $('telemetry-time').textContent = '0.0s';
+        $('telemetry-translated-row').classList.add('hidden');
+        $('telemetry-translated-row').classList.remove('flex');
         setCanvasMode('loading');
 
         state.startTime = performance.now();
@@ -769,21 +1268,48 @@
           $('telemetry-time').textContent = `${elapsed}s`;
         }, 100);
 
+        let pendingCooldown = 0;
+        exitMaskMode();
         try {
           const modelId = $('model-select').value;
-          const res = await state.api.generate_image(prompt, state.aspectRatio, modelId);
+          const refPath = state.referenceImage ? state.referenceImage.abs_path : '';
+          const res = await state.api.generate_image(
+            prompt,
+            state.aspectRatio,
+            modelId,
+            autoTranslate,
+            state.resolution,
+            refPath,
+            state.styleId,
+            state.maskDataUrl
+          );
           if (!res || !res.ok) {
             setError((res && res.error) || 'Görsel üretimi başarısız oldu.');
-            $('telemetry-state').textContent = 'HATA';
+            if (res && res.retry_after > 0) {
+              pendingCooldown = res.retry_after;
+              $('telemetry-state').textContent = 'LİMİT BEKLENİYOR';
+            } else {
+              $('telemetry-state').textContent = 'HATA';
+            }
             setCanvasMode(state.currentImage ? 'result' : 'empty');
           } else {
             state.currentImage = res;
             $('result-image').src = res.data_url;
             $('canvas-filename').textContent = res.filename;
-            $('result-meta').textContent = `${res.model_label} · ${res.width}×${res.height} · ${(res.elapsed_ms / 1000).toFixed(2)}s · ${res.size_kb} KB`;
+            const trTag = res.translated ? ` · EN: "${res.used_prompt}"` : '';
+            const editTag = res.masked ? ' · BÖLGESEL DÜZENLENDİ' : (res.edited ? ' · DÜZENLENDİ' : '');
+            $('result-meta').textContent = `${res.model_label} · ${res.width}×${res.height} · ${(res.elapsed_ms / 1000).toFixed(2)}s · ${res.size_kb} KB${editTag}${trTag}`;
+            if (res.translated) {
+              $('telemetry-translated').textContent = res.used_prompt;
+              $('telemetry-translated-row').classList.remove('hidden');
+              $('telemetry-translated-row').classList.add('flex');
+            }
             $('telemetry-state').textContent = 'TAMAMLANDI';
             $('telemetry-time').textContent = `${(res.elapsed_ms / 1000).toFixed(2)}s`;
             $('btn-zoom-current').disabled = false;
+            $('btn-mask-mode').disabled = false;
+            $('btn-edit-current').disabled = false;
+            $('btn-delete-current').disabled = false;
             setCanvasMode('result');
           }
         } catch (err) {
@@ -794,8 +1320,12 @@
           clearInterval(state.timerId);
           state.timerId = null;
           state.generating = false;
-          $('btn-generate').disabled = false;
-          $('btn-generate-label').textContent = 'ÜRET';
+          if (pendingCooldown > 0) {
+            startCooldown(pendingCooldown);
+          } else {
+            $('btn-generate').disabled = false;
+            syncGenerateButtonLabel();
+          }
         }
       }
 
@@ -861,7 +1391,8 @@
         $('lightbox-img').src = dataUrl;
         $('lightbox-title').textContent = title || 'Önizleme';
         $('lightbox-meta').textContent = metaText || '';
-        state.lightboxPath = absPath || '';
+        state.lightboxItem = { data_url: dataUrl, filename: title || 'Önizleme', abs_path: absPath || '' };
+        resetDeleteConfirm($('lightbox-delete'), 'Sil');
         const dlg = $('lightbox');
         if (typeof dlg.showModal === 'function') {
           dlg.showModal();
@@ -922,6 +1453,13 @@
           input.placeholder = entry.configured ? 'Yeni anahtarla güncelle...' : p.placeholder;
           input.className = 'w-full bg-bg border border-line text-ink font-mono text-[12px] px-3 py-2 placeholder:text-[#525252] select-text';
           card.appendChild(input);
+
+          if (p.hint) {
+            const hintEl = document.createElement('p');
+            hintEl.className = 'font-mono text-[9px] text-muted -mt-1.5';
+            hintEl.textContent = p.hint;
+            card.appendChild(hintEl);
+          }
 
           // Action buttons
           const actions = document.createElement('div');
@@ -1024,14 +1562,77 @@
 
         $('btn-goto-keys').addEventListener('click', () => switchTab('settings'));
 
-        document.querySelectorAll('.ratio-btn').forEach((btn) => {
+        document.querySelectorAll('.ratio-btn[data-ratio]').forEach((btn) => {
           btn.addEventListener('click', () => {
             state.aspectRatio = btn.dataset.ratio;
-            document.querySelectorAll('.ratio-btn').forEach((b) => {
+            document.querySelectorAll('.ratio-btn[data-ratio]').forEach((b) => {
               b.classList.toggle('active', b === btn);
             });
-            $('telemetry-res').textContent = RATIO_RES[state.aspectRatio] || '1024 × 1024';
+            updateResolutionLabel();
           });
+        });
+
+        document.querySelectorAll('.ratio-btn[data-res]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.resolution = btn.dataset.res;
+            document.querySelectorAll('.ratio-btn[data-res]').forEach((b) => {
+              b.classList.toggle('active', b === btn);
+            });
+            updateResolutionLabel();
+          });
+        });
+
+        $('btn-clear-ref').addEventListener('click', () => setReferenceImage(null));
+        $('btn-enhance').addEventListener('click', handleEnhance);
+
+        $('btn-mask-mode').addEventListener('click', () => {
+          if (state.maskMode) exitMaskMode();
+          else enterMaskMode();
+        });
+        $('mask-brush-size').addEventListener('input', (ev) => {
+          $('mask-brush-val').textContent = `${ev.target.value}px`;
+        });
+        $('btn-mask-clear').addEventListener('click', clearMaskCanvases);
+        $('btn-mask-cancel').addEventListener('click', exitMaskMode);
+        $('btn-mask-apply').addEventListener('click', () => {
+          if (!state.currentImage || !state.maskBinaryCanvas || !state.maskHasStrokes) {
+            setError('Lütfen önce fırçayla değiştirmek istediğiniz bölgeyi boyayın.');
+            return;
+          }
+          const maskUrl = state.maskBinaryCanvas.toDataURL('image/png');
+          setReferenceImage(state.currentImage, maskUrl);
+          exitMaskMode();
+          $('prompt-input').focus();
+        });
+
+        const mc = $('mask-canvas');
+        mc.addEventListener('pointerdown', (ev) => {
+          if (!state.maskMode) return;
+          state.maskDrawing = true;
+          mc.setPointerCapture(ev.pointerId);
+          paintMaskAt(ev);
+        });
+        mc.addEventListener('pointermove', (ev) => {
+          if (!state.maskMode || !state.maskDrawing) return;
+          paintMaskAt(ev);
+        });
+        mc.addEventListener('pointerup', () => {
+          state.maskDrawing = false;
+        });
+        mc.addEventListener('pointercancel', () => {
+          state.maskDrawing = false;
+        });
+
+        $('btn-edit-current').addEventListener('click', () => {
+          if (!state.currentImage) return;
+          exitMaskMode();
+          setReferenceImage(state.currentImage, '');
+          $('prompt-input').focus();
+        });
+
+        $('btn-delete-current').addEventListener('click', () => {
+          if (!state.currentImage) return;
+          handleDeleteImage($('btn-delete-current'), state.currentImage.abs_path, 'Sil');
         });
 
         $('model-select').addEventListener('change', updateModelHint);
@@ -1060,7 +1661,7 @@
         });
 
         $('result-image').addEventListener('click', () => {
-          if (!state.currentImage) return;
+          if (!state.currentImage || state.maskMode) return;
           $('btn-zoom-current').click();
         });
 
@@ -1071,32 +1672,93 @@
 
         $('lightbox-close').addEventListener('click', () => $('lightbox').close());
         $('lightbox-open-folder').addEventListener('click', () => {
-          if (state.api) state.api.open_in_folder(state.lightboxPath);
+          if (state.api && state.lightboxItem) state.api.open_in_folder(state.lightboxItem.abs_path);
+        });
+        $('lightbox-edit').addEventListener('click', () => {
+          if (!state.lightboxItem) return;
+          setReferenceImage(state.lightboxItem);
+          $('lightbox').close();
+          switchTab('photo');
+          $('prompt-input').focus();
+        });
+        $('lightbox-delete').addEventListener('click', () => {
+          if (!state.lightboxItem) return;
+          handleDeleteImage($('lightbox-delete'), state.lightboxItem.abs_path, 'Sil');
         });
         $('lightbox').addEventListener('click', (ev) => {
           if (ev.target === $('lightbox')) $('lightbox').close();
         });
+
+        // Startup notice modal (DİKKAT)
+        const welcomeModal = $('welcome-modal');
+        const WELCOME_KEY = 'studio01_welcome_dismissed';
+
+        function closeWelcomeModal() {
+          try {
+            if ($('welcome-dont-show').checked) {
+              localStorage.setItem(WELCOME_KEY, '1');
+            }
+          } catch {}
+          if (welcomeModal.open) welcomeModal.close();
+        }
+
+        $('btn-open-notice').addEventListener('click', () => {
+          try {
+            $('welcome-dont-show').checked = localStorage.getItem(WELCOME_KEY) === '1';
+          } catch {}
+          if (typeof welcomeModal.showModal === 'function') welcomeModal.showModal();
+        });
+        $('welcome-ok').addEventListener('click', closeWelcomeModal);
+        $('welcome-goto-settings').addEventListener('click', () => {
+          closeWelcomeModal();
+          switchTab('settings');
+        });
+        welcomeModal.addEventListener('cancel', () => {
+          try {
+            if ($('welcome-dont-show').checked) {
+              localStorage.setItem(WELCOME_KEY, '1');
+            }
+          } catch {}
+        });
+        welcomeModal.addEventListener('click', (ev) => {
+          if (ev.target === welcomeModal) closeWelcomeModal();
+        });
+      }
+
+      function maybeShowWelcomeModal() {
+        let dismissed = false;
+        try {
+          dismissed = localStorage.getItem('studio01_welcome_dismissed') === '1';
+        } catch {}
+        const welcomeModal = $('welcome-modal');
+        if (!dismissed && welcomeModal && typeof welcomeModal.showModal === 'function') {
+          welcomeModal.showModal();
+        }
       }
 
       async function initBridge() {
         if (!window.pywebview || !window.pywebview.api) return;
         state.api = window.pywebview.api;
         try {
-          const [status, models, keys] = await Promise.all([
+          const [status, models, keys, styles] = await Promise.all([
             state.api.get_status(),
             state.api.get_models(),
             state.api.get_keys(),
+            state.api.get_styles(),
           ]);
           applyStatus(status);
           applyModels(models);
           renderProviders(keys);
+          renderStyles(styles);
         } catch (err) {
           console.error('Başlatma hatası:', err);
         }
       }
 
       bindUIEvents();
+      renderStyles(DEFAULT_STYLES);
       renderProviders({});
+      maybeShowWelcomeModal();
 
       if (window.pywebview && window.pywebview.api) {
         initBridge();
