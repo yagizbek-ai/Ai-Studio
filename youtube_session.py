@@ -28,6 +28,7 @@ from generators import (
     _slugify,
     translate_prompt_to_english,
 )
+from process_manager import run_managed
 from vault import Vault
 from video_generators import (
     MOTION_MAP,
@@ -388,13 +389,12 @@ def reassemble_youtube_session(
         _concat_av_scenes(scene_files, merged_mp4)
         if has_bg:
             ffmpeg_exe = _get_ffmpeg_exe()
-            subprocess.run(
+            run_managed(
                 [ffmpeg_exe, "-y", "-i", str(merged_mp4), "-vn", "-c:a", "pcm_s16le", str(merged_vo)],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=60,
-                creationflags=_subprocess_flags(),
-            )
+                creationflags=_subprocess_flags(),category="youtube",)
             has_speech_bed = (
                 merged_vo.is_file()
                 and merged_vo.stat().st_size > 1024

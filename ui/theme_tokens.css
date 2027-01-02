@@ -1,0 +1,135 @@
+/* Prometheus Global Design System — 1/3: Color, Surface, Radius & Elevation Tokens */
+
+:root {
+  color-scheme: dark;
+
+  /* Soft Warm-Slate / Graphite Matte Surfaces (low glare for long sessions) */
+  --bg: #13151A;
+  --bg-elev: #171A21;
+  --panel: #1C2029;
+  --panel-2: #242936;
+  --panel-3: #2C3344;
+
+  /* Hairline Borders */
+  --line: rgba(255, 255, 255, 0.085);
+  --line-solid: #2B3140;
+  --line-strong: rgba(255, 255, 255, 0.16);
+
+  /* Comfortable Readable Ink Hierarchy */
+  --ink: #EEF1F7;
+  --ink-2: #CFD6E4;
+  --muted: #9AA5B8;
+  --muted-dim: #7E899E;
+
+  /* Warm Coral-Orange Studio Accent */
+  --accent: #F06A38;
+  --accent-hover: #F57D50;
+  --accent-deep: #D95524;
+  --accent-soft: rgba(240, 106, 56, 0.14);
+
+  /* Semantic Accents */
+  --ok: #4ADE80;
+  --err: #F87171;
+  --sky: #60A5FA;
+  --violet: #C084FC;
+  --amber: #FBBF24;
+
+  /* Natural Humanist Typography */
+  --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+
+  /* Modern Soft Corner Radii */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* Gentle Studio Elevation Shadows */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.22);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.34);
+  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.52);
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Calm velvety stage backdrop (replaces high-contrast dot grid & crosshairs) */
+html body .dot-grid {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(720px circle at var(--mx, 52%) var(--my, 38%), rgba(240, 106, 56, 0.03), transparent 68%),
+    radial-gradient(560px circle at 18% 82%, rgba(96, 165, 250, 0.02), transparent 66%),
+    radial-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px;
+}
+
+html body .canvas-stage::before,
+html body .canvas-stage::after {
+  display: none !important;
+}
+
+/* Sleek rounded custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Accessible smooth focus rings */
+html body textarea:focus,
+html body input:focus,
+html body select:focus,
+html body button:focus-visible {
+  outline: none;
+  border-color: rgba(240, 106, 56, 0.65);
+  box-shadow: 0 0 0 3px rgba(240, 106, 56, 0.18);
+}
+
+/* Refined studio sliders */
+html body input[type="range"] {
+  accent-color: var(--accent);
+  height: 5px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+html body input[type="checkbox"] {
+  accent-color: var(--accent);
+  border-radius: 4px;
+}
+
+html body ::placeholder {
+  color: #7C879C;
+  opacity: 1;
+}
+
+html body .backdrop-dark {
+  background: var(--bg) !important;
+}
+html body .backdrop-studio {
+  background: radial-gradient(circle at 50% 42%, #2C3344 0%, #13151A 78%) !important;
+}

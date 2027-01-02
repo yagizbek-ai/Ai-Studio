@@ -72,6 +72,9 @@
     if (iState.kind === 'clip' || iState.kind === 'transition') {
       return (pro.state.tlClips || []).find((c) => c.id === iState.id) || null;
     }
+    if (iState.kind === 'overlay') {
+      return (pro.state.tlOverlays || []).find((o) => o.id === iState.id) || null;
+    }
     if (iState.kind === 'audio') {
       return (pro.state.tlAudioTracks || []).find((a) => a.id === iState.id) || null;
     }
@@ -329,6 +332,36 @@
         });
         body.appendChild(mGrid);
 
+        const rmbgBtn = document.createElement('button');
+        rmbgBtn.type = 'button';
+        rmbgBtn.className = 'tl-tool-btn w-full mt-1';
+        rmbgBtn.style.borderColor = 'rgba(56, 189, 248, 0.5)';
+        rmbgBtn.style.color = '#7DD3FC';
+        rmbgBtn.textContent = isEn() ? '✦ Remove Background (PNG)' : '✦ Arka Planı Sil (Şeffaf PNG)';
+        rmbgBtn.addEventListener('click', async () => {
+          if (!window.StudioTimelinePhotos || typeof window.StudioTimelinePhotos.removePhotoBackground !== 'function') return;
+          rmbgBtn.disabled = true;
+          try {
+            await window.StudioTimelinePhotos.removePhotoBackground(clip, 'clip');
+          } finally {
+            rmbgBtn.disabled = false;
+          }
+        });
+        body.appendChild(rmbgBtn);
+
+        if (clip.has_alpha && clip.original_video_path) {
+          const restoreBtn = document.createElement('button');
+          restoreBtn.type = 'button';
+          restoreBtn.className = 'tl-tool-btn w-full mt-1';
+          restoreBtn.textContent = isEn() ? '↶ Restore Original Photo' : '↶ Orijinal Fotoğrafa Dön';
+          restoreBtn.addEventListener('click', () => {
+            if (window.StudioTimelinePhotos && typeof window.StudioTimelinePhotos.restoreOriginalPhoto === 'function') {
+              window.StudioTimelinePhotos.restoreOriginalPhoto(clip, 'clip');
+            }
+          });
+          body.appendChild(restoreBtn);
+        }
+
         const editPhotoBtn = document.createElement('button');
         editPhotoBtn.type = 'button';
         editPhotoBtn.className = 'tl-tool-btn is-primary w-full mt-1';
@@ -478,9 +511,19 @@
         ytBox.appendChild(regenBtn);
         body.appendChild(ytBox);
       }
+      const promoBtn = document.createElement('button');
+      promoBtn.type = 'button';
+      promoBtn.className = 'tl-tool-btn w-full mt-2';
+      promoBtn.textContent = isEn() ? '◫ Duplicate to Overlay (V2+)' : '◫ Üste Bindir (V2+ Kopyala)';
+      promoBtn.addEventListener('click', () => {
+        if (window.StudioTimelineOverlays && typeof window.StudioTimelineOverlays.promoteClipToOverlay === 'function') {
+          window.StudioTimelineOverlays.promoteClipToOverlay(clip.id);
+        }
+      });
+      body.appendChild(promoBtn);
       const delClipBtn = document.createElement('button');
       delClipBtn.type = 'button';
-      delClipBtn.className = 'tl-tool-btn w-full mt-2';
+      delClipBtn.className = 'tl-tool-btn w-full mt-1';
       delClipBtn.textContent = isEn() ? '× Delete Clip' : '× Klibi Sil';
       delClipBtn.addEventListener('click', () => {
         if (window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.deleteItem === 'function') {
@@ -923,6 +966,21 @@
   }
 
   function renderCaptionInspector(body, tabs, cap, idx) {
+    if (window.StudioTimelineCaptions && typeof window.StudioTimelineCaptions.renderCaptionInspector === 'function') {
+      window.StudioTimelineCaptions.renderCaptionInspector(body, tabs, cap, idx, {
+        makeSlider,
+        makeNumField,
+        makeToggle,
+        pushUndo,
+        applyLivePreview,
+        render,
+        select,
+        isEn,
+        toast,
+        P,
+      });
+      return;
+    }
     const pro = P();
     const tBtn = document.createElement('button');
     tBtn.type = 'button';
@@ -1033,6 +1091,181 @@
     body.appendChild(delBtn);
   }
 
+  function renderOverlayInspector(body, tabs, ov) {
+    const pro = P();
+    const ovMod = window.StudioTimelineOverlays;
+    const isImg = ov.media_type === 'image';
+    const syncOv = () => {
+      if (ovMod) ovMod.sync(window.StudioTimelineCapCut ? window.StudioTimelineCapCut.getPlayhead() : 0, window.StudioTimelineCapCut ? window.StudioTimelineCapCut.isPlaying() : false, false);
+    };
+
+    const tBtn = document.createElement('button');
+    tBtn.type = 'button';
+    tBtn.className = 'tl-insp-tab active';
+    tBtn.textContent = isEn() ? (isImg ? 'Photo Overlay (V2+)' : 'Video Overlay (V2+)') : (isImg ? 'Fotoğraf Bindirme (V2+)' : 'Video Bindirme (V2+)');
+    tabs.appendChild(tBtn);
+
+    const grid = document.createElement('div');
+    grid.className = 'grid grid-cols-3 gap-1.5';
+    if (!isImg) {
+      grid.appendChild(makeNumField(isEn() ? 'In' : 'Baş', ov.start_sec || 0, 0.2, 0, ov.src_duration || 300, (v) => {
+        ov.start_sec = Math.max(0, Number.isFinite(v) ? v : 0);
+        if (pro) pro.renderBoard();
+        syncOv();
+      }));
+    } else {
+      grid.appendChild(makeNumField(isEn() ? 'Dur' : 'Süre', ov.end_sec || 4, 0.5, 0.3, 60, (v) => {
+        ov.start_sec = 0;
+        ov.end_sec = Math.max(0.3, Math.min(60, Number.isFinite(v) ? v : 4));
+        if (pro) pro.renderBoard();
+        syncOv();
+      }));
+    }
+    grid.appendChild(makeNumField(isEn() ? 'Out' : 'Son', ov.end_sec || 4, 0.2, 0.3, isImg ? 60 : (ov.src_duration || 300), (v) => {
+      ov.end_sec = Math.max((isImg ? 0 : (ov.start_sec || 0)) + 0.3, Number.isFinite(v) ? v : 4);
+      if (pro) pro.renderBoard();
+      syncOv();
+    }));
+    grid.appendChild(makeNumField(isEn() ? 'Pos' : 'Konum', ov.offset_sec || 0, 0.2, 0, 600, (v) => {
+      ov.offset_sec = Math.max(0, Number.isFinite(v) ? v : 0);
+      if (pro) pro.renderBoard();
+      syncOv();
+    }));
+    body.appendChild(grid);
+
+    if (!isImg) {
+      body.appendChild(makeSlider(isEn() ? 'Speed' : 'Hız', Number(ov.speed || 1), 0.25, 4.0, 0.05, (v) => `${v.toFixed(2)}×`, (v) => {
+        ov.speed = v;
+        syncOv();
+      }, () => { if (pro) pro.renderBoard(); }));
+      const volPct = Math.round((ov.volume !== undefined ? Number(ov.volume) : 0.85) * 100);
+      body.appendChild(makeSlider(isEn() ? 'Audio Volume' : 'Bindirme Sesi', volPct, 0, 150, 5, (v) => `${Math.round(v)}%`, (v) => {
+        ov.volume = v / 100;
+        ov.muted = v <= 0.1;
+        syncOv();
+      }));
+    }
+
+    if (isImg) {
+      const ovRmbgBtn = document.createElement('button');
+      ovRmbgBtn.type = 'button';
+      ovRmbgBtn.className = 'tl-tool-btn w-full mt-1';
+      ovRmbgBtn.style.borderColor = 'rgba(56, 189, 248, 0.5)';
+      ovRmbgBtn.style.color = '#7DD3FC';
+      ovRmbgBtn.textContent = isEn() ? '✦ Remove Background (PNG)' : '✦ Arka Planı Sil (Şeffaf PNG)';
+      ovRmbgBtn.addEventListener('click', async () => {
+        if (!window.StudioTimelinePhotos || typeof window.StudioTimelinePhotos.removePhotoBackground !== 'function') return;
+        ovRmbgBtn.disabled = true;
+        try {
+          await window.StudioTimelinePhotos.removePhotoBackground(ov, 'overlay');
+        } finally {
+          ovRmbgBtn.disabled = false;
+        }
+      });
+      body.appendChild(ovRmbgBtn);
+      if (ov.has_alpha && ov.original_video_path) {
+        const ovRestoreBtn = document.createElement('button');
+        ovRestoreBtn.type = 'button';
+        ovRestoreBtn.className = 'tl-tool-btn w-full mt-1';
+        ovRestoreBtn.textContent = isEn() ? '↶ Restore Original Photo' : '↶ Orijinal Fotoğrafa Dön';
+        ovRestoreBtn.addEventListener('click', () => {
+          if (window.StudioTimelinePhotos && typeof window.StudioTimelinePhotos.restoreOriginalPhoto === 'function') {
+            window.StudioTimelinePhotos.restoreOriginalPhoto(ov, 'overlay');
+          }
+        });
+        body.appendChild(ovRestoreBtn);
+      }
+    }
+
+    const pipLbl = document.createElement('p');
+    pipLbl.className = 'font-mono text-[9px] uppercase text-accent pt-1 border-t border-line';
+    pipLbl.textContent = isEn() ? 'Quick PiP Position' : 'Hızlı PiP Konumu';
+    body.appendChild(pipLbl);
+
+    const pipGrid = document.createElement('div');
+    pipGrid.className = 'grid grid-cols-3 gap-1';
+    [
+      [isEn() ? 'Full' : 'Tam', 50, 50, 100],
+      [isEn() ? 'Top L' : 'Sol Üst', 22, 22, 32],
+      [isEn() ? 'Top R' : 'Sağ Üst', 78, 22, 32],
+      [isEn() ? 'Center' : 'Orta', 50, 50, 44],
+      [isEn() ? 'Bot L' : 'Sol Alt', 22, 78, 32],
+      [isEn() ? 'Bot R' : 'Sağ Alt', 78, 78, 32],
+    ].forEach(([lbl, x, y, w]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tl-filter-chip';
+      b.textContent = lbl;
+      b.addEventListener('click', () => {
+        pushUndo();
+        ov.x_pct = x; ov.y_pct = y; ov.width_pct = w; ov.height_pct = w; ov.lock_aspect = true;
+        syncOv();
+        render();
+      });
+      pipGrid.appendChild(b);
+    });
+    body.appendChild(pipGrid);
+
+    body.appendChild(makeSlider(isEn() ? 'Width (%)' : 'Genişlik (%)', Number(ov.width_pct || 38), 10, 100, 1, (v) => `${Math.round(v)}%`, (v) => {
+      ov.width_pct = v;
+      if (ov.lock_aspect !== false) ov.height_pct = v;
+      syncOv();
+    }));
+    body.appendChild(makeToggle(isEn() ? 'Lock Aspect Ratio' : 'En-Boy Kilidi', ov.lock_aspect !== false, (c) => {
+      ov.lock_aspect = c;
+      syncOv();
+      render();
+    }));
+    if (ov.lock_aspect === false) {
+      body.appendChild(makeSlider(isEn() ? 'Height (%)' : 'Yükseklik (%)', Number(ov.height_pct || 38), 10, 100, 1, (v) => `${Math.round(v)}%`, (v) => {
+        ov.height_pct = v;
+        syncOv();
+      }));
+    }
+    body.appendChild(makeSlider('X (%)', Number(ov.x_pct !== undefined ? ov.x_pct : 50), 0, 100, 1, (v) => `${Math.round(v)}%`, (v) => {
+      ov.x_pct = v; syncOv();
+    }));
+    body.appendChild(makeSlider('Y (%)', Number(ov.y_pct !== undefined ? ov.y_pct : 50), 0, 100, 1, (v) => `${Math.round(v)}%`, (v) => {
+      ov.y_pct = v; syncOv();
+    }));
+    body.appendChild(makeSlider(isEn() ? 'Opacity' : 'Opaklık', ov.opacity !== undefined ? Number(ov.opacity) : 100, 0, 100, 2, (v) => `${Math.round(v)}%`, (v) => {
+      ov.opacity = v; syncOv();
+    }));
+    body.appendChild(makeSlider(isEn() ? 'Corner Radius' : 'Köşe Yuvarlatma', Number(ov.border_radius || 0), 0, 48, 2, (v) => `${Math.round(v)}px`, (v) => {
+      ov.border_radius = v; syncOv();
+    }));
+
+    const fadeGrid = document.createElement('div');
+    fadeGrid.className = 'grid grid-cols-2 gap-2';
+    fadeGrid.appendChild(makeNumField(isEn() ? 'Fade In (s)' : 'Giriş (sn)', ov.fade_in || 0, 0.1, 0, 3, (v) => {
+      ov.fade_in = Math.max(0, Math.min(3, Number.isFinite(v) ? v : 0)); syncOv();
+    }));
+    fadeGrid.appendChild(makeNumField(isEn() ? 'Fade Out (s)' : 'Çıkış (sn)', ov.fade_out || 0, 0.1, 0, 3, (v) => {
+      ov.fade_out = Math.max(0, Math.min(3, Number.isFinite(v) ? v : 0)); syncOv();
+    }));
+    body.appendChild(fadeGrid);
+
+    const zRow = document.createElement('div');
+    zRow.className = 'grid grid-cols-2 gap-1.5 pt-1';
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button'; upBtn.className = 'tl-tool-btn';
+    upBtn.textContent = isEn() ? '↑ Bring Forward' : '↑ Öne Getir';
+    upBtn.addEventListener('click', () => { if (ovMod) ovMod.moveLayer(ov.id, 1); });
+    const dnBtn = document.createElement('button');
+    dnBtn.type = 'button'; dnBtn.className = 'tl-tool-btn';
+    dnBtn.textContent = isEn() ? '↓ Send Back' : '↓ Arkaya Gönder';
+    dnBtn.addEventListener('click', () => { if (ovMod) ovMod.moveLayer(ov.id, -1); });
+    zRow.appendChild(upBtn); zRow.appendChild(dnBtn);
+    body.appendChild(zRow);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'tl-tool-btn w-full mt-1';
+    delBtn.textContent = isEn() ? '× Delete Overlay' : '× Bindirmeyi Sil';
+    delBtn.addEventListener('click', () => { if (ovMod) ovMod.deleteOverlay(ov.id); });
+    body.appendChild(delBtn);
+  }
+
   function render() {
     const panel = $('tl-inspector-panel');
     const title = $('tl-inspector-title');
@@ -1059,6 +1292,9 @@
     if (iState.kind === 'clip') {
       title.textContent = `V1 · ${(item.filename || 'clip').slice(0, 22)}`;
       renderClipInspector(body, tabs, item);
+    } else if (iState.kind === 'overlay') {
+      title.textContent = `V2+ · ${(item.filename || 'overlay').slice(0, 20)}`;
+      renderOverlayInspector(body, tabs, item);
     } else if (iState.kind === 'transition') {
       title.textContent = isEn() ? 'V1 · TRANSITION' : 'V1 · GEÇİŞ EFEKTİ';
       renderTransitionInspector(body, tabs, item);
@@ -1077,7 +1313,8 @@
     iState.id = id !== undefined && id !== null ? String(id) : '';
     if (kind === 'audio') iState.tab = 'audio';
     else if (kind === 'caption') iState.tab = 'caption';
-    else if (kind === 'clip' && (iState.tab === 'caption')) iState.tab = 'basic';
+    else if (kind === 'overlay') iState.tab = 'overlay';
+    else if (kind === 'clip' && (iState.tab === 'caption' || iState.tab === 'overlay')) iState.tab = 'basic';
     if (kind && window.StudioTimelineLayout && typeof window.StudioTimelineLayout.openInspector === 'function') {
       window.StudioTimelineLayout.openInspector();
     } else if (kind && iState.collapsed) {
@@ -1088,12 +1325,81 @@
     if (window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.syncSelectionHighlight === 'function') {
       window.StudioTimelineCapCut.syncSelectionHighlight();
     }
+    if (window.StudioBus && typeof window.StudioBus.emit === 'function') {
+      window.StudioBus.emit('timeline:selection', { kind: iState.kind, id: iState.id });
+    }
+  }
+
+  function styleClipMedia(targetEl, clip, prog, ph, localSec, dur, applyOverlay) {
+    if (!targetEl) return;
+    if (!clip) {
+      targetEl.style.filter = '';
+      targetEl.style.transform = '';
+      targetEl.style.opacity = '1';
+      return;
+    }
+    const fxMod = window.StudioTimelineEffects;
+    const fxRes = fxMod && typeof fxMod.computeClipEffectStyle === 'function'
+      ? fxMod.computeClipEffectStyle(ph, clip, localSec, dur, Boolean(applyOverlay))
+      : { filters: [], transforms: [] };
+
+    const filters = [];
+    const baseCss = FILTER_CSS[clip.filter_preset || 'none'];
+    if (baseCss) filters.push(baseCss);
+    const br = Number(clip.brightness || 0);
+    if (Math.abs(br) > 0.005) filters.push(`brightness(${(1 + br).toFixed(2)})`);
+    const co = clip.contrast !== undefined ? Number(clip.contrast) : 1;
+    if (Math.abs(co - 1) > 0.005) filters.push(`contrast(${co.toFixed(2)})`);
+    const sa = clip.saturation !== undefined ? Number(clip.saturation) : 1;
+    if (Math.abs(sa - 1) > 0.005) filters.push(`saturate(${sa.toFixed(2)})`);
+    const temp = Number(clip.temperature || 0);
+    if (temp > 5) filters.push(`sepia(${(temp / 250).toFixed(2)})`);
+    else if (temp < -5) filters.push(`hue-rotate(${Math.round(temp * 0.25)}deg)`);
+    const blur = Number(clip.blur || 0);
+    if (blur > 0.15) filters.push(`blur(${(blur * 0.6).toFixed(1)}px)`);
+    if (fxRes.filters && fxRes.filters.length) filters.push(...fxRes.filters);
+    targetEl.style.filter = filters.join(' ');
+
+    const baseOp = clip.opacity !== undefined ? Math.max(0, Math.min(100, Number(clip.opacity))) / 100 : 1;
+    targetEl.style.opacity = baseOp.toFixed(2);
+    if (clip.media_type === 'image') {
+      targetEl.style.backgroundColor = clip.has_alpha ? (clip.bg_color || '#111111') : '';
+    }
+    const fit = clip.fit_mode || 'cover';
+    targetEl.style.objectFit = fit === 'custom' ? 'fill' : fit;
+
+    const transforms = [];
+    const px = clip.pos_x !== undefined ? Number(clip.pos_x) : Number(clip.pan_x || 0);
+    const py = clip.pos_y !== undefined ? Number(clip.pos_y) : Number(clip.pan_y || 0);
+    let motionScale = 1.0;
+    let motionX = 0;
+    if (clip.media_type === 'image') {
+      const mo = clip.photo_motion || 'none';
+      if (mo === 'zoom_in') motionScale = 1 + 0.16 * prog;
+      else if (mo === 'zoom_out') motionScale = 1.16 - 0.16 * prog;
+      else if (mo === 'pan_left') { motionScale = 1.16; motionX = 6 - 12 * prog; }
+      else if (mo === 'pan_right') { motionScale = 1.16; motionX = -6 + 12 * prog; }
+    }
+    const totalTx = px * 0.5 + motionX;
+    const totalTy = py * 0.5;
+    if (Math.abs(totalTx) > 0.2 || Math.abs(totalTy) > 0.2) {
+      transforms.push(`translate(${totalTx.toFixed(1)}%, ${totalTy.toFixed(1)}%)`);
+    }
+    const zoom = Number(clip.zoom || 1) * motionScale;
+    const sx = (Number(clip.scale_x || 100) / 100) * zoom;
+    const sy = (Number(clip.scale_y || 100) / 100) * zoom;
+    if (Math.abs(sx - 1) > 0.01 || Math.abs(sy - 1) > 0.01) {
+      transforms.push(`scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`);
+    }
+    const rot = Number(clip.rotation || 0);
+    if (rot) transforms.push(`rotate(${rot}deg)`);
+    if (clip.flip_h) transforms.push('scaleX(-1)');
+    if (clip.flip_v) transforms.push('scaleY(-1)');
+    if (fxRes.transforms && fxRes.transforms.length) transforms.push(...fxRes.transforms);
+    targetEl.style.transform = transforms.join(' ');
   }
 
   function applyLivePreview(playheadSec) {
-    const pv = $('tl-preview-video');
-    const imgEl = $('tl-preview-image');
-    const frameEl = $('tl-preview-frame');
     const ov = $('tl-live-caption-overlay');
     const pro = P();
     if (!pro) return;
@@ -1102,107 +1408,40 @@
       ? playheadSec
       : (window.StudioTimelineCapCut ? window.StudioTimelineCapCut.getPlayhead() : 0);
 
-    // Resolve active V1 clip at playhead (fallback to selected clip)
-    let activeClip = null;
-    let activeIdx = -1;
-    let activeLocalSec = 0;
-    let activeDur = 0;
-    let activeProg = 0;
-    let cursor = 0;
-    for (let i = 0; i < (pro.state.tlClips || []).length; i++) {
-      const c = pro.state.tlClips[i];
-      const dur = Math.max(0.25, ((Number(c.end_sec) || c.src_duration) - (Number(c.start_sec) || 0)) / Math.max(0.25, Number(c.speed) || 1));
-      if (ph >= cursor && ph <= cursor + dur + 0.05) {
-        activeClip = c;
-        activeIdx = i;
-        activeLocalSec = Math.max(0, ph - cursor);
-        activeDur = dur;
-        activeProg = Math.max(0, Math.min(1, activeLocalSec / dur));
-        break;
+    if (window.StudioTimelineCompositor && typeof window.StudioTimelineCompositor.refreshStyles === 'function') {
+      window.StudioTimelineCompositor.refreshStyles(ph);
+    } else {
+      const pv = $('tl-preview-video');
+      const imgEl = $('tl-preview-image');
+      let activeClip = null;
+      let activeLocalSec = 0;
+      let activeDur = 0;
+      let activeProg = 0;
+      let cursor = 0;
+      for (let i = 0; i < (pro.state.tlClips || []).length; i++) {
+        const c = pro.state.tlClips[i];
+        const dur = Math.max(0.25, ((Number(c.end_sec) || c.src_duration) - (Number(c.start_sec) || 0)) / Math.max(0.25, Number(c.speed) || 1));
+        if (ph >= cursor && ph <= cursor + dur + 0.05) {
+          activeClip = c;
+          activeLocalSec = Math.max(0, ph - cursor);
+          activeDur = dur;
+          activeProg = Math.max(0, Math.min(1, activeLocalSec / dur));
+          break;
+        }
+        cursor += dur;
       }
-      cursor += dur;
-    }
-    if (!activeClip && iState.kind === 'clip') activeClip = findSelected();
-
-    const fxMod = window.StudioTimelineEffects;
-    const fxRes = fxMod
-      ? fxMod.applyLivePreview(ph, activeClip, activeIdx, activeLocalSec, activeDur)
-      : { filters: [], transforms: [], opacity: null, clipPath: '' };
-
-    const targetEl = activeClip && activeClip.media_type === 'image' ? imgEl : pv;
-    if (frameEl) {
-      frameEl.style.backgroundColor = (activeClip && activeClip.bg_color) ? activeClip.bg_color : '#111111';
-    }
-    if (targetEl) {
-      if (activeClip) {
-        const filters = [];
-        const baseCss = FILTER_CSS[activeClip.filter_preset || 'none'];
-        if (baseCss) filters.push(baseCss);
-        const br = Number(activeClip.brightness || 0);
-        if (Math.abs(br) > 0.005) filters.push(`brightness(${(1 + br).toFixed(2)})`);
-        const co = activeClip.contrast !== undefined ? Number(activeClip.contrast) : 1;
-        if (Math.abs(co - 1) > 0.005) filters.push(`contrast(${co.toFixed(2)})`);
-        const sa = activeClip.saturation !== undefined ? Number(activeClip.saturation) : 1;
-        if (Math.abs(sa - 1) > 0.005) filters.push(`saturate(${sa.toFixed(2)})`);
-        const temp = Number(activeClip.temperature || 0);
-        if (temp > 5) filters.push(`sepia(${(temp / 250).toFixed(2)})`);
-        else if (temp < -5) filters.push(`hue-rotate(${Math.round(temp * 0.25)}deg)`);
-        const blur = Number(activeClip.blur || 0);
-        if (blur > 0.15) filters.push(`blur(${(blur * 0.6).toFixed(1)}px)`);
-        if (fxRes.filters && fxRes.filters.length) filters.push(...fxRes.filters);
-        targetEl.style.filter = filters.join(' ');
-
-        const baseOp = activeClip.opacity !== undefined ? Math.max(0, Math.min(100, Number(activeClip.opacity))) / 100 : 1;
-        const finalOp = fxRes.opacity !== null && fxRes.opacity !== undefined ? baseOp * fxRes.opacity : baseOp;
-        targetEl.style.opacity = finalOp.toFixed(2);
-        targetEl.style.clipPath = fxRes.clipPath || '';
-
-        const fit = activeClip.fit_mode || 'cover';
-        targetEl.style.objectFit = fit === 'custom' ? 'fill' : fit;
-
-        const transforms = [];
-        const px = activeClip.pos_x !== undefined ? Number(activeClip.pos_x) : Number(activeClip.pan_x || 0);
-        const py = activeClip.pos_y !== undefined ? Number(activeClip.pos_y) : Number(activeClip.pan_y || 0);
-        let motionScale = 1.0;
-        let motionX = 0;
-        if (activeClip.media_type === 'image') {
-          const mo = activeClip.photo_motion || 'none';
-          if (mo === 'zoom_in') motionScale = 1 + 0.16 * activeProg;
-          else if (mo === 'zoom_out') motionScale = 1.16 - 0.16 * activeProg;
-          else if (mo === 'pan_left') { motionScale = 1.16; motionX = 6 - 12 * activeProg; }
-          else if (mo === 'pan_right') { motionScale = 1.16; motionX = -6 + 12 * activeProg; }
-        }
-        const totalTx = px * 0.5 + motionX;
-        const totalTy = py * 0.5;
-        if (Math.abs(totalTx) > 0.2 || Math.abs(totalTy) > 0.2) {
-          transforms.push(`translate(${totalTx.toFixed(1)}%, ${totalTy.toFixed(1)}%)`);
-        }
-
-        const zoom = Number(activeClip.zoom || 1) * motionScale;
-        const sx = (Number(activeClip.scale_x || 100) / 100) * zoom;
-        const sy = (Number(activeClip.scale_y || 100) / 100) * zoom;
-        if (Math.abs(sx - 1) > 0.01 || Math.abs(sy - 1) > 0.01) {
-          transforms.push(`scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`);
-        }
-        const rot = Number(activeClip.rotation || 0);
-        if (rot) transforms.push(`rotate(${rot}deg)`);
-        if (activeClip.flip_h) transforms.push('scaleX(-1)');
-        if (activeClip.flip_v) transforms.push('scaleY(-1)');
-        if (fxRes.transforms && fxRes.transforms.length) transforms.push(...fxRes.transforms);
-        targetEl.style.transform = transforms.join(' ');
-      } else {
-        targetEl.style.filter = '';
-        targetEl.style.transform = '';
-        targetEl.style.opacity = '1';
-        targetEl.style.clipPath = '';
-      }
+      if (!activeClip && iState.kind === 'clip') activeClip = findSelected();
+      const targetEl = activeClip && activeClip.media_type === 'image' ? imgEl : pv;
+      styleClipMedia(targetEl, activeClip, activeProg, ph, activeLocalSec, activeDur, true);
     }
 
     if (ov) {
       const cap = (pro.state.tlCaptions || []).find(
         (c) => String(c.text || '').trim() && ph >= Number(c.start_sec || 0) && ph <= Number(c.end_sec || 0)
       );
-      if (!cap) {
+      if (window.StudioTimelineCaptions && typeof window.StudioTimelineCaptions.renderLiveCaption === 'function') {
+        window.StudioTimelineCaptions.renderLiveCaption(ov, cap || null, ph);
+      } else if (!cap) {
         ov.classList.remove('is-visible', 'pos-bottom', 'pos-center', 'pos-top');
         ov.textContent = '';
       } else {
@@ -1212,13 +1451,7 @@
         clearEl(ov);
         const span = document.createElement('span');
         span.className = `tl-cap-style-${style}`;
-        span.textContent = cap.text;
-        span.style.fontSize = `${Math.round(14 * (Number(cap.font_scale) || 1))}px`;
-        if (cap.text_color && style !== 'neon_accent') span.style.color = cap.text_color;
-        if (style === 'studio_bar') {
-          const op = cap.bg_opacity !== undefined ? Math.max(0, Math.min(1, Number(cap.bg_opacity) / 100)) : 0.82;
-          span.style.background = `rgba(17, 17, 17, ${op.toFixed(2)})`;
-        }
+        span.textContent = cap.uppercase ? String(cap.text).toUpperCase() : cap.text;
         ov.appendChild(span);
       }
     }
@@ -1255,6 +1488,7 @@
     findSelected,
     render,
     applyLivePreview,
+    styleClipMedia,
     onLanguageChange: render,
     setPresets(presets) {
       if (!presets) return;
@@ -1263,6 +1497,9 @@
       }
       if (Array.isArray(presets.reverbs) && presets.reverbs.length) iState.reverbs = presets.reverbs;
       if (Array.isArray(presets.caption_styles) && presets.caption_styles.length) iState.captionStyles = presets.caption_styles;
+      if (window.StudioTimelineCaptions && typeof window.StudioTimelineCaptions.applyPresets === 'function') {
+        window.StudioTimelineCaptions.applyPresets(presets);
+      }
     },
   };
 

@@ -15,6 +15,7 @@ import requests
 
 from generators import APIError, OUTPUTS_DIR, USER_AGENT
 from vault import Vault
+from process_manager import run_managed
 
 
 AUDIO_DIR = OUTPUTS_DIR / "audio"
@@ -97,13 +98,12 @@ def probe_media_info(path: Path) -> dict[str, Any]:
     info: dict[str, Any] = {"duration": 0.0, "has_audio": False, "width": 0, "height": 0}
     try:
         ffmpeg_exe = _get_ffmpeg_exe()
-        proc = subprocess.run(
+        proc = run_managed(
             [ffmpeg_exe, "-i", str(path)],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             timeout=20,
-            creationflags=_subprocess_flags(),
-        )
+            creationflags=_subprocess_flags(),category="audio",)
         stderr_txt = proc.stderr.decode("utf-8", errors="ignore")
         match = _DURATION_RE.search(stderr_txt)
         if match:
@@ -356,13 +356,12 @@ def generate_ambient_wav(ambient_id: str, duration_sec: float, out_path: Path) -
         "pcm_s16le",
         str(out_path),
     ]
-    proc = subprocess.run(
+    proc = run_managed(
         cmd,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         timeout=60,
-        creationflags=_subprocess_flags(),
-    )
+        creationflags=_subprocess_flags(),category="audio",)
     if proc.returncode != 0 or not out_path.is_file():
         err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-240:]
         raise APIError(f"Ortam sesi üretilemedi: {err_txt}", code="AUDIO_FAILED")
@@ -500,13 +499,12 @@ def mix_audio_into_video(
             "+faststart",
             str(out_path),
         ]
-        proc = subprocess.run(
+        proc = run_managed(
             cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             timeout=180,
-            creationflags=_subprocess_flags(),
-        )
+            creationflags=_subprocess_flags(),category="audio",)
         if proc.returncode != 0 or not out_path.is_file() or out_path.stat().st_size < 1024:
             err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-280:]
             raise APIError(f"Ses birleştirme hatası: {err_txt}", code="AUDIO_FAILED")

@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import time
 import uuid
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -51,6 +52,13 @@ from generators import (
     _parse_cloudflare_config,
     translate_prompt_to_english,
 )
+from hf_audio_providers import (
+    CHATTERBOX_MULTI_LANGS,
+    QWEN3_TTS_VOICES,
+    call_hf_acemusic_flash,
+    call_hf_chatterbox_multilingual,
+    call_hf_qwen3_tts,
+)
 from usage_tracker import record_usage
 from vault import Vault
 from video_generators import (
@@ -60,10 +68,13 @@ from video_generators import (
 )
 
 
+from hf_registry import get_space_host
+from process_manager import run_managed
+
 GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
-CHATTERBOX_SPACE = "https://resembleai-chatterbox.hf.space"
-MUSICGEN_SPACE = "https://facebook-musicgen.hf.space"
-MMAUDIO_SPACE = "https://hkchengrex-mmaudio.hf.space"
+CHATTERBOX_SPACE = get_space_host("chatterbox")
+MUSICGEN_SPACE = get_space_host("musicgen")
+MMAUDIO_SPACE = get_space_host("mmaudio")
 
 AURA_SPEAKERS: list[dict[str, str]] = [
     {"id": "orion", "label": "Orion (Erkek · Derin / Anlatıcı)"},
@@ -147,6 +158,24 @@ def get_audio_engines(vault: Vault | None = None) -> dict[str, list[dict[str, An
                 "free": True,
             },
             {
+                "id": "hf_chatterbox_multi",
+                "label": "Chatterbox Multilingual AI (Ücretsiz · Türkçe + 22 Dil & Klon)"
+                + (" · HF Token" if has_hf else ""),
+                "provider": "huggingface",
+                "requires_key": False,
+                "enabled": True,
+                "free": True,
+            },
+            {
+                "id": "hf_qwen3_tts",
+                "label": "Qwen3-TTS AI (Ücretsiz · 9 Stüdyo Ses & Tarz / Klon)"
+                + (" · HF Token" if has_hf else ""),
+                "provider": "huggingface",
+                "requires_key": False,
+                "enabled": True,
+                "free": True,
+            },
+            {
                 "id": "hf_chatterbox",
                 "label": "Chatterbox AI (Ücretsiz · Duygu & Ses Klonlama)"
                 + (" · HF Token" if has_hf else ""),
@@ -177,6 +206,15 @@ def get_audio_engines(vault: Vault | None = None) -> dict[str, list[dict[str, An
                 "id": "local_music",
                 "label": "Stüdyo Atmosfer Motoru (Ücretsiz · Çevrimdışı 6 Tür)",
                 "provider": None,
+                "requires_key": False,
+                "enabled": True,
+                "free": True,
+            },
+            {
+                "id": "hf_acemusic_flash",
+                "label": "HuggingFace — ACE-Music V1 Flash (Ücretsiz · Tam Şarkı & Vokal)"
+                + (" · HF Token" if has_hf else ""),
+                "provider": "huggingface",
                 "requires_key": False,
                 "enabled": True,
                 "free": True,
@@ -221,6 +259,8 @@ def get_audio_engines(vault: Vault | None = None) -> dict[str, list[dict[str, An
         "openai_voices": [dict(x) for x in OPENAI_TTS_VOICES],
         "gemini_voices": [dict(x) for x in GEMINI_TTS_VOICES],
         "aura_speakers": [dict(x) for x in AURA_SPEAKERS],
+        "chatterbox_langs": [dict(x) for x in CHATTERBOX_MULTI_LANGS],
+        "qwen3_voices": [dict(x) for x in QWEN3_TTS_VOICES],
     }
 
 
@@ -230,6 +270,7 @@ def _hf_headers(vault: Vault | None) -> dict[str, str]:
         token = vault.get_raw_key("huggingface")
         if token:
             headers["Authorization"] = f"Bearer {token}"
+            headers["X-HF-Authorization"] = f"Bearer {token}"
     return headers
 
 
@@ -267,13 +308,12 @@ def _generate_waveform_png(path: Path) -> str:
                 "1",
                 str(tmp_png),
             ]
-            proc = subprocess.run(
+            proc = run_managed(
                 cmd,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=20,
-                creationflags=_subprocess_flags(),
-            )
+                creationflags=_subprocess_flags(),category="audio",)
             if proc.returncode == 0 and tmp_png.is_file() and tmp_png.stat().st_size > 100:
                 b64 = base64.b64encode(tmp_png.read_bytes()).decode("ascii")
                 return f"data:image/png;base64,{b64}"
@@ -303,13 +343,12 @@ def _transcode_to_mp3(src: Path, dst: Path, bitrate: str = "192k") -> Path:
         bitrate,
         str(dst),
     ]
-    proc = subprocess.run(
+    proc = run_managed(
         cmd,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         timeout=120,
-        creationflags=_subprocess_flags(),
-    )
+        creationflags=_subprocess_flags(),category="audio",)
     if proc.returncode != 0 or not dst.is_file() or dst.stat().st_size < 256:
         err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-240:]
         raise APIError(f"MP3 dönüştürme hatası: {err_txt}", code="FFMPEG_FAILED")
@@ -449,13 +488,12 @@ def _shape_audio_output(
             bitrate,
             str(tmp_out),
         ]
-        proc = subprocess.run(
+        proc = run_managed(
             cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             timeout=120,
-            creationflags=_subprocess_flags(),
-        )
+            creationflags=_subprocess_flags(),category="audio",)
         if proc.returncode != 0 or not tmp_out.is_file() or tmp_out.stat().st_size < 256:
             err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-240:]
             raise APIError(f"Ses şekillendirme hatası: {err_txt}", code="FFMPEG_FAILED")
@@ -511,13 +549,12 @@ def _shape_video_audio_inplace(
             "192k",
             str(tmp_vid),
         ]
-        proc = subprocess.run(
+        proc = run_managed(
             cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             timeout=120,
-            creationflags=_subprocess_flags(),
-        )
+            creationflags=_subprocess_flags(),category="audio",)
         if proc.returncode == 0 and tmp_vid.is_file() and tmp_vid.stat().st_size > 1024:
             tmp_vid.replace(vid_path)
     finally:
@@ -659,6 +696,19 @@ def _gradio_call_sse(
             payload_str = line.split(":", 1)[1].strip()
             if current_event == "error":
                 lower = payload_str.lower()
+                req_headers = getattr(getattr(sse_resp, "request", None), "headers", None)
+                has_hf_token = isinstance(req_headers, Mapping) and bool(
+                    req_headers.get("Authorization") or req_headers.get("X-HF-Authorization")
+                )
+                if not has_hf_token and (
+                    "authenticate with a hugging face token" in lower
+                    or "huggingface.co/settings/tokens" in lower
+                ):
+                    raise RateLimitError(
+                        "Hugging Face ZeroGPU tokensiz istekleri engelliyor. Ayarlar → HuggingFace alanına ücretsiz hf_ Read token ekleyerek kişisel günlük GPU kotanızı açabilirsiniz.",
+                        retry_after=60,
+                        code="HF_TOKEN_REQUIRED",
+                    )
                 if (
                     not payload_str
                     or lower == "null"
@@ -771,6 +821,7 @@ def synthesize_speech(
     fade_in: float = 0.0,
     fade_out: float = 0.0,
     vault: Vault | None = None,
+    lyrics: str = "",
 ) -> dict[str, Any]:
     """Synthesize speech using free neural/Cloudflare/HF engines or direct BYOK APIs."""
     clean = (text or "").strip()
@@ -887,6 +938,62 @@ def synthesize_speech(
             return _finalize_tts(
                 "cf_aura",
                 f"Cloudflare Aura-1 · {speaker}",
+                post_speed=safe_speed,
+                post_pitch_hz=pitch_hz,
+            )
+
+        if engine_id == "hf_chatterbox_multi":
+            headers = _hf_headers(v)
+            ref_p = _resolve_media_path(ref_audio_path, allow_video=False) if ref_audio_path else None
+            lang_sel = (voice_id or "tr").strip().lower()
+            raw_cb = call_hf_chatterbox_multilingual(
+                clean,
+                lang_sel,
+                headers,
+                _gradio_call_sse,
+                _gradio_upload_file,
+                _extract_gradio_file_url,
+                ref_audio_path=ref_p,
+                exaggeration=float(exaggeration or 0.5),
+            )
+            tmp_cbm = AUDIO_DIR / f"_cbm_{uid}.wav"
+            try:
+                tmp_cbm.write_bytes(raw_cb)
+                _transcode_to_mp3(tmp_cbm, out_path)
+            finally:
+                tmp_cbm.unlink(missing_ok=True)
+            record_usage("huggingface", "hf_chatterbox_multi", "tts")
+            return _finalize_tts(
+                "hf_chatterbox_multi",
+                f"Chatterbox Multilingual ({lang_sel.upper()})" + (" · Klon Ses" if ref_p else ""),
+                post_speed=safe_speed,
+                post_pitch_hz=pitch_hz,
+            )
+
+        if engine_id == "hf_qwen3_tts":
+            headers = _hf_headers(v)
+            ref_p = _resolve_media_path(ref_audio_path, allow_video=False) if ref_audio_path else None
+            spk = (voice_id or "Ryan").strip()
+            raw_q3 = call_hf_qwen3_tts(
+                clean,
+                spk,
+                headers,
+                _gradio_call_sse,
+                _gradio_upload_file,
+                _extract_gradio_file_url,
+                style_instruction=style_instruction,
+                ref_audio_path=ref_p,
+            )
+            tmp_q3 = AUDIO_DIR / f"_q3_{uid}.wav"
+            try:
+                tmp_q3.write_bytes(raw_q3)
+                _transcode_to_mp3(tmp_q3, out_path)
+            finally:
+                tmp_q3.unlink(missing_ok=True)
+            record_usage("huggingface", "hf_qwen3_tts", "tts")
+            return _finalize_tts(
+                "hf_qwen3_tts",
+                "Qwen3-TTS" + (" · Klon Ses" if ref_p else f" · {spk}"),
                 post_speed=safe_speed,
                 post_pitch_hz=pitch_hz,
             )
@@ -1024,6 +1131,7 @@ def generate_music(
     fade_in: float = 0.0,
     fade_out: float = 0.0,
     vault: Vault | None = None,
+    lyrics: str = "",
 ) -> dict[str, Any]:
     """Generate background music / ambient bed via local synth, HF MusicGen, or Gemini Lyria 4."""
     v = vault or Vault()
@@ -1070,6 +1178,39 @@ def generate_music(
         eff_prompt = clean_prompt
         if auto_translate:
             eff_prompt, _, _ = translate_prompt_to_english(clean_prompt)
+
+        if engine_id == "hf_acemusic_flash":
+            headers = _hf_headers(v)
+            raw_ace = call_hf_acemusic_flash(
+                eff_prompt,
+                dur,
+                headers,
+                _gradio_call_sse,
+                _extract_gradio_file_url,
+                lyrics=lyrics,
+            )
+            tmp_ace = AUDIO_DIR / f"_ace_{uid}.wav"
+            try:
+                tmp_ace.write_bytes(raw_ace)
+                _transcode_to_mp3(tmp_ace, out_path, bitrate="256k")
+            finally:
+                tmp_ace.unlink(missing_ok=True)
+            _shape_audio_output(
+                out_path,
+                volume_pct=safe_vol,
+                intensity=safe_int,
+                fade_in=fade_in,
+                fade_out=fade_out,
+            )
+            record_usage("huggingface", "hf_acemusic_flash", "music")
+            return _build_audio_result(
+                out_path,
+                "hf_acemusic_flash",
+                "HuggingFace ACE-Music V1 Flash",
+                "music",
+                volume_pct=safe_vol,
+                intensity=safe_int,
+            )
 
         if engine_id == "hf_musicgen":
             headers = _hf_headers(v)
@@ -1265,13 +1406,12 @@ def _render_local_sfx_wav(sfx_id: str, dur: float, out_wav: Path) -> None:
             f"aformat=channel_layouts=stereo"
         )
 
-    proc = subprocess.run(
+    proc = run_managed(
         [ffmpeg_exe, "-y", "-f", "lavfi", "-i", flt, "-c:a", "pcm_s16le", str(out_wav)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         timeout=45,
-        creationflags=_subprocess_flags(),
-    )
+        creationflags=_subprocess_flags(),category="audio",)
     if proc.returncode != 0 or not out_wav.is_file():
         err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-220:]
         raise APIError(f"SFX sentez hatası: {err_txt}", code="FFMPEG_FAILED")
@@ -1289,6 +1429,7 @@ def generate_sfx(
     fade_in: float = 0.0,
     fade_out: float = 0.0,
     vault: Vault | None = None,
+    lyrics: str = "",
 ) -> dict[str, Any]:
     """Generate SFX audio or AI video-to-audio foley MP4."""
     v = vault or Vault()
@@ -1469,7 +1610,7 @@ def enhance_audio(
             chain_with_dn.append("loudnorm=I=-14:TP=-1.5:LRA=11")
 
         def _run_af(filters: list[str]) -> subprocess.CompletedProcess[bytes]:
-            return subprocess.run(
+            return run_managed(
                 [
                     ffmpeg_exe,
                     "-y",
@@ -1491,8 +1632,7 @@ def enhance_audio(
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
                 timeout=120,
-                creationflags=_subprocess_flags(),
-            )
+                creationflags=_subprocess_flags(),category="audio",)
 
         proc = _run_af(chain_with_dn)
         used_dn = denoise
@@ -1534,7 +1674,7 @@ def transcribe_audio(
         src = _resolve_media_path(path_str, allow_video=True)
         ffmpeg_exe = _get_ffmpeg_exe()
         # Downsample cleanly to mono 16kHz 48kbps MP3 so files stay compact (<4 MB)
-        proc = subprocess.run(
+        proc = run_managed(
             [
                 ffmpeg_exe,
                 "-y",
@@ -1554,8 +1694,7 @@ def transcribe_audio(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             timeout=120,
-            creationflags=_subprocess_flags(),
-        )
+            creationflags=_subprocess_flags(),category="audio",)
         if proc.returncode != 0 or not tmp_mp3.is_file() or tmp_mp3.stat().st_size < 128:
             return {"ok": False, "error": "Ses parçası çıkarılamadı (dosyada ses kanalı olmayabilir)."}
 

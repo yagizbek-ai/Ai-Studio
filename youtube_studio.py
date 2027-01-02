@@ -34,6 +34,7 @@ from generators import (
     _slugify,
     translate_prompt_to_english,
 )
+from process_manager import run_managed
 from vault import Vault
 from video_generators import (
     MOTION_MAP,
@@ -481,13 +482,12 @@ def _finalize_scene_clip(
         str(out_scene),
     ]
 
-    proc = subprocess.run(
+    proc = run_managed(
         cmd,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         timeout=180,
-        creationflags=_subprocess_flags(),
-    )
+        creationflags=_subprocess_flags(),category="youtube",)
     if proc.returncode != 0 or not out_scene.is_file() or out_scene.stat().st_size < 1024:
         err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-280:]
         raise APIError(f"Sahne birleştirme hatası: {err_txt}", code="FFMPEG_FAILED")
@@ -529,13 +529,12 @@ def _concat_av_scenes(scene_files: list[Path], out_path: Path) -> None:
         "+faststart",
         str(out_path),
     ]
-    proc = subprocess.run(
+    proc = run_managed(
         cmd,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         timeout=300,
-        creationflags=_subprocess_flags(),
-    )
+        creationflags=_subprocess_flags(),category="youtube",)
     if proc.returncode != 0 or not out_path.is_file() or out_path.stat().st_size < 1024:
         err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-320:]
         raise APIError(f"YouTube video birleştirme hatası: {err_txt}", code="FFMPEG_FAILED")

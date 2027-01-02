@@ -1,0 +1,172 @@
+/* Prometheus Global Design System — 2/3: Natural Typography & Readability Lift */
+/* All utility overrides use `html body` prefix to reliably outrank Tailwind Play CDN runtime styles. */
+
+html body h1,
+html body h2,
+html body h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+html body h1 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+html body h2 {
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+html body h3 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Switch UI labels, buttons, descriptions, and cards off fatiguing monospace */
+html body .font-mono {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Restore crisp monospace strictly for numeric readouts, keycaps, timers & code */
+html body #tl-timecode,
+html body .tl-tick-label,
+html body .tl-direct-block-dur,
+html body .tl-sc-kbd,
+html body kbd,
+html body code,
+html body pre,
+html body #audio-lyrics-text,
+html body #loading-timer,
+html body #vid-loading-timer,
+html body #audio-loading-timer,
+html body #tl-loading-timer,
+html body #telemetry-res,
+html body #telemetry-time,
+html body #vid-telemetry-res,
+html body #vid-telemetry-time,
+html body #audio-telemetry-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Comfortable readable size scale — lifts all tiny 7px–10px micro-text cleanly */
+html body .text-\[7px\] {
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+html body .text-\[8px\],
+html body .text-\[8\.5px\] {
+  font-size: 11px;
+  line-height: 1.35;
+}
+html body .text-\[9px\],
+html body .text-\[9\.5px\] {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+html body .text-\[10px\] {
+  font-size: 12px;
+  line-height: 1.45;
+}
+html body .text-\[11px\] {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+html body .text-\[12px\] {
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+html body .text-xs {
+  font-size: 13px;
+  line-height: 1.55;
+}
+html body .text-sm {
+  font-size: 14px;
+  line-height: 1.5;
+}
+html body .text-base {
+  font-size: 16.5px;
+  line-height: 1.35;
+}
+html body .text-lg {
+  font-size: 18.5px;
+  line-height: 1.3;
+}
+
+/* Tone down harsh ALL-CAPS & excessive letter-spacing for effortless Turkish reading */
+html body .uppercase {
+  text-transform: none;
+  letter-spacing: -0.005em;
+}
+
+html body .tracking-\[0\.18em\],
+html body .tracking-\[0\.16em\],
+html body .tracking-\[0\.14em\],
+html body .tracking-\[0\.12em\],
+html body .tracking-\[0\.1em\],
+html body .tracking-\[0\.08em\],
+html body .tracking-\[0\.06em\],
+html body .tracking-wider {
+  letter-spacing: 0.005em;
+}
+
+/* Gentle structural tracking only where compact uppercase identity reads nicely */
+html body > header span.tracking-\[0\.12em\],
+html body .tl-lane-label,
+html body .tl-ruler-corner,
+html body .tl-kind-pill,
+html body .tl-fx-badge {
+  letter-spacing: 0.04em;
+}
+
+/* Elevate low-contrast dim text tokens for eye comfort */
+html body .text-\[\#525252\],
+html body .text-\[\#555555\],
+html body .text-\[\#5c5c5c\],
+html body .text-\[\#666666\] {
+  color: #8490A6;
+}
+
+html body .placeholder\:text-\[\#525252\]::placeholder {
+  color: #7C879C;
+}
+
+/* Natural form controls */
+html body input[type="text"],
+html body input[type="password"],
+html body input[type="number"],
+html body textarea,
+html body select {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Relaxed reading comfort for main creative prompt boxes */
+html body #prompt-input,
+html body #vid-prompt-input,
+html body #audio-tts-text,
+html body #audio-music-prompt,
+html body #audio-sfx-prompt {
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+/* Clean small keyboard hint badges inside primary buttons */
+html body kbd {
+  font-size: 10.5px;
+  line-height: 1.2;
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+/* Make button labels crisp and natural */
+html body button {
+  font-family: var(--font-sans);
+}

@@ -1,0 +1,871 @@
+/* Prometheus Global Design System — 3/3: Whole-App Surfaces, Components, Timeline & Modals */
+
+/* ============================================================================
+   1. Global Soft Rounded Geometry & Surface Normalization
+   ============================================================================ */
+
+html body .border {
+  border-radius: var(--r-sm);
+}
+
+html body .border-line {
+  border-color: var(--line);
+}
+
+html body .bg-bg {
+  background-color: var(--bg);
+}
+
+html body .bg-panel {
+  background-color: var(--panel);
+}
+
+/* Soften harsh pure-black legacy backgrounds across cards, modals & toolbars */
+html body .bg-\[\#141414\],
+html body .bg-\[\#111111\] {
+  background-color: #171A22;
+}
+html body .bg-\[\#181818\] {
+  background-color: #1E232E;
+}
+html body .bg-\[\#0d0d0d\] {
+  background-color: #10131A;
+}
+
+/* Elevated card containers across all 6 tabs */
+html body .studio-card,
+html body .studio-acc,
+html body details.tl-accordion,
+html body #usage-dashboard-card,
+html body #cf-wizard-settings-card,
+html body #audio-empty-state,
+html body #audio-loading-state,
+html body #audio-result-card,
+html body #audio-foley-result-card,
+html body #audio-transcript-card,
+html body #audio-library-section,
+html body #canvas-loading,
+html body #vid-canvas-loading,
+html body #tl-loading-state,
+html body #batch-grid-wrap,
+html body #result-img-frame,
+html body #mask-toolbar,
+html body #adjust-toolbar,
+html body #history-bar,
+html body #vid-history-bar,
+html body #tl-preview-empty,
+html body #gallery-empty,
+html body #tl-media-bin-wrap,
+html body #tl-project-bar,
+html body #vid-project-bar,
+html body #tl-layout-menu,
+html body .toast-item,
+html body #tour-card {
+  border-radius: var(--r-md);
+}
+
+/* Exact media/mask coordinate integrity — never clip overlay or brush surfaces */
+html body #result-image,
+html body #mask-canvas,
+html body .tl-ov-item,
+html body #tl-playhead,
+html body #tl-direct-playhead {
+  border-radius: 0 !important;
+}
+
+/* ============================================================================
+   2. Top Status Bar & Shared Cloudflare Pool Banner
+   ============================================================================ */
+
+html body > header {
+  height: 48px;
+  min-height: 48px;
+  background: rgba(28, 32, 41, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+  padding-left: 18px;
+  padding-right: 18px;
+}
+
+html body > header span.w-2\.5.h-2\.5.bg-accent {
+  border-radius: 4px;
+  background: linear-gradient(135deg, #F57D50 0%, #D95524 100%);
+  box-shadow: 0 0 10px rgba(240, 106, 56, 0.42);
+}
+
+html body > header span.tracking-\[0\.12em\] {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+html body #header-live-pill,
+html body #header-cf-pill,
+html body #header-hf-pill,
+html body #header-keys-pill,
+html body #btn-open-tour,
+html body #btn-open-notice,
+html body #header-vault-backend {
+  border-radius: var(--r-pill);
+  padding: 4px 11px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-color: var(--line) !important;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+html body #header-cf-pill:hover,
+html body #header-hf-pill:hover,
+html body #header-keys-pill:hover,
+html body #btn-open-notice:hover,
+html body #btn-open-tour:hover {
+  background: rgba(240, 106, 56, 0.12) !important;
+  border-color: rgba(240, 106, 56, 0.5) !important;
+  color: var(--ink) !important;
+}
+
+html body #header-cf-dot,
+html body #header-hf-dot,
+html body #header-keys-dot {
+  border-radius: 999px;
+}
+
+html body #lang-switch {
+  border-radius: var(--r-pill);
+  padding: 2px;
+  background: var(--bg);
+  border-color: var(--line);
+  overflow: hidden;
+  gap: 2px;
+}
+html body #lang-switch button {
+  border-radius: var(--r-pill);
+  padding: 2px 9px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  border: 0;
+  box-shadow: none;
+}
+html body #lang-switch button.bg-accent {
+  background: var(--accent);
+  color: #FFFDFB;
+  text-shadow: none;
+  box-shadow: none;
+}
+
+html body #shared-pool-banner {
+  background: linear-gradient(90deg, rgba(240, 106, 56, 0.10), rgba(28, 32, 41, 0.96));
+  border-bottom: 1px solid rgba(240, 106, 56, 0.28);
+  padding: 7px 18px;
+}
+html body #hf-free-banner {
+  background: linear-gradient(90deg, rgba(96, 165, 250, 0.10), rgba(28, 32, 41, 0.96));
+  border-bottom: 1px solid rgba(96, 165, 250, 0.28);
+  padding: 7px 18px;
+}
+html body #btn-banner-hf-token,
+html body #btn-banner-hf-settings {
+  border-radius: var(--r-pill);
+  padding: 4px 12px;
+  font-size: 11.5px;
+}
+html body #usage-hf-bar {
+  border-radius: 999px;
+}
+html body #btn-settings-hf-token {
+  border-radius: 10px;
+}
+html body #shared-pool-banner span.bg-accent {
+  border-radius: var(--r-xs);
+  padding: 2px 8px;
+  font-size: 10.5px;
+}
+html body #btn-banner-cf-wizard {
+  border-radius: var(--r-pill);
+  padding: 4px 12px;
+  font-size: 11.5px;
+}
+
+/* ============================================================================
+   3. Bottom Floating Module Dock
+   ============================================================================ */
+
+html body #dock-footer {
+  background: #14171E;
+  border-top: 1px solid var(--line);
+  padding: 8px 16px;
+}
+
+html body nav[aria-label="Ana Modüller"] {
+  background: #1E232E;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 15px;
+  padding: 4px 6px;
+  gap: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.30);
+}
+
+html body .dock-btn {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  padding: 8px 16px;
+  border-radius: 10px;
+  color: var(--muted);
+  gap: 8px;
+}
+html body .dock-btn svg {
+  width: 15px;
+  height: 15px;
+}
+html body .dock-btn:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+html body .dock-btn.active {
+  color: var(--ink);
+  background: rgba(240, 106, 56, 0.14);
+  border-color: rgba(240, 106, 56, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+html body #dock-indicator {
+  height: 2.5px;
+  bottom: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+/* ============================================================================
+   4. Sidebars, Controls, Inputs, Ratio Chips, Accordions & Primary CTAs
+   ============================================================================ */
+
+html body #panel-photo-left,
+html body #panel-video-left,
+html body #tab-audio > aside {
+  min-width: 336px;
+  max-width: 450px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+html body #tab-audio [data-amode] {
+  font-size: 11.5px;
+  padding: 8px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html body input[type="text"],
+html body input[type="password"],
+html body input[type="number"],
+html body textarea,
+html body select {
+  background-color: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+html body .ratio-btn {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  color: var(--ink-2);
+  padding: 8px 10px;
+}
+html body .ratio-btn:hover {
+  background: var(--panel-2);
+  border-color: var(--line-strong);
+  color: #FFFFFF;
+}
+html body .ratio-btn.active {
+  background: var(--accent-soft);
+  border-color: rgba(240, 106, 56, 0.65);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+html body .studio-acc {
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  overflow: hidden;
+}
+html body .studio-acc .acc-header {
+  padding: 11px 13px;
+}
+html body .studio-acc .acc-body {
+  border-top-color: var(--line);
+  padding: 0 13px 13px 13px;
+}
+html body .studio-acc.open .acc-body {
+  padding-top: 11px;
+}
+
+html body .style-swatch {
+  border-radius: 999px;
+}
+html body .ratio-frame {
+  border-radius: 3px;
+}
+
+html body .quick-chip {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: var(--r-pill);
+  padding: 7px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+html body .quick-chip:hover {
+  border-color: rgba(240, 106, 56, 0.55);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+/* Elevated Warm Coral Primary CTAs */
+html body button.bg-accent,
+html body #btn-generate,
+html body #btn-video-generate,
+html body #btn-tl-render,
+html body #btn-audio-generate,
+html body #welcome-ok,
+html body #btn-settings-cf-wizard,
+html body #btn-char-save,
+html body #tour-next,
+html body #btn-op-apply,
+html body #btn-rmbg-save-bg,
+html body #btn-mask-apply,
+html body #btn-adj-save,
+html body #btn-vup-apply,
+html body #btn-ls-apply,
+html body #btn-audio-transcribe {
+  background: linear-gradient(180deg, #F27241 0%, #DA5524 100%);
+  color: #FFFDFB;
+  border-color: rgba(245, 125, 80, 0.75);
+  border-radius: 10px;
+  font-weight: 600;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 4px 14px rgba(240, 106, 56, 0.24);
+}
+html body button.bg-accent:hover:not(:disabled),
+html body #btn-generate:hover:not(:disabled),
+html body #btn-video-generate:hover:not(:disabled),
+html body #btn-tl-render:hover:not(:disabled),
+html body #btn-audio-generate:hover:not(:disabled),
+html body #welcome-ok:hover:not(:disabled),
+html body #btn-settings-cf-wizard:hover:not(:disabled),
+html body #btn-char-save:hover:not(:disabled),
+html body #tour-next:hover:not(:disabled),
+html body #btn-op-apply:hover:not(:disabled),
+html body #btn-rmbg-save-bg:hover:not(:disabled),
+html body #btn-mask-apply:hover:not(:disabled),
+html body #btn-adj-save:hover:not(:disabled),
+html body #btn-vup-apply:hover:not(:disabled),
+html body #btn-ls-apply:hover:not(:disabled),
+html body #btn-audio-transcribe:hover:not(:disabled) {
+  background: linear-gradient(180deg, #F78254 0%, #E5602E 100%);
+  box-shadow: 0 6px 20px rgba(240, 106, 56, 0.34);
+}
+
+/* Segmented controls stay crisp without heavy drop shadows */
+html body #gallery-filter-group button.bg-accent {
+  background: var(--accent);
+  color: #FFFDFB;
+  border-radius: 6px;
+  text-shadow: none;
+  box-shadow: none;
+}
+
+/* High-contrast badge spans */
+html body span.bg-accent {
+  color: #FFFDFB;
+  background: #DE5A28;
+  border-radius: var(--r-xs);
+  font-weight: 600;
+}
+
+/* Stage Top Toolbars, Spec Strips, Edit Docks */
+html body #photo-canvas-toolbar,
+html body #vid-canvas-toolbar,
+html body #tab-audio > div > div:first-child,
+html body #tl-right-stage > div:first-child {
+  min-height: 46px;
+  height: auto;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  background: rgba(24, 28, 36, 0.90);
+  backdrop-filter: blur(8px);
+}
+
+html body #photo-spec-strip,
+html body #vid-spec-strip {
+  min-height: 34px;
+  height: auto;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  background: rgba(19, 21, 26, 0.85);
+}
+html body #photo-spec-strip > span,
+html body #vid-spec-strip > span {
+  border-radius: var(--r-xs);
+  padding: 2px 8px;
+}
+
+html body #photo-edit-dock,
+html body #vid-edit-dock,
+html body #audio-action-dock {
+  padding-top: 7px;
+  padding-bottom: 7px;
+  background: rgba(28, 32, 41, 0.82);
+}
+
+html body #canvas-empty > div:first-child,
+html body #vid-canvas-empty > div:first-child {
+  border-radius: 16px;
+  width: 60px;
+  height: 60px;
+  box-shadow: var(--shadow-sm);
+}
+
+html body #result-img-frame {
+  box-shadow: var(--shadow-md);
+  background: var(--panel);
+}
+
+html body .drop-overlay {
+  border-radius: 14px;
+  background: rgba(19, 21, 26, 0.88);
+}
+
+/* ============================================================================
+   5. Gallery & Settings Tabs
+   ============================================================================ */
+
+html body #tab-gallery > div:first-child,
+html body #tab-settings > div:first-child {
+  min-height: 64px;
+  height: auto;
+  padding: 12px 24px;
+}
+
+html body #gallery-filter-group {
+  border-radius: 9px;
+  padding: 2px;
+  background: var(--bg);
+  gap: 2px;
+}
+html body #gallery-filter-group button {
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 5px 11px;
+}
+
+html body #gallery-grid .studio-card {
+  border-radius: 12px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+html body #gallery-grid .studio-card:hover {
+  border-color: rgba(240, 106, 56, 0.55);
+  box-shadow: var(--shadow-md);
+}
+html body #gallery-grid .studio-card > div:first-child {
+  border-radius: 8px;
+  border: 0;
+}
+
+html body #tab-settings .max-w-4xl > div,
+html body #providers-list .studio-card {
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
+}
+html body #usage-cf-bar,
+html body #cf-wiz-sim-shared-bar {
+  border-radius: 999px;
+}
+html body #usage-dashboard-card div.h-2 {
+  border-radius: 999px;
+  height: 8px;
+}
+
+/* ============================================================================
+   6. Kurgu / Timeline Studio (MOD-02T) Console & Pixel-Aligned Lanes
+   ============================================================================ */
+
+html body #tab-timeline {
+  --tl-left-w: 364px;
+  --tl-insp-w: 312px;
+  --tl-board-h: 332px;
+}
+html body #tl-left-panel {
+  min-width: 280px;
+  background: var(--panel);
+}
+html body #tl-inspector-panel {
+  min-width: 260px;
+  background: linear-gradient(180deg, #1E222C 0%, #191D26 100%);
+}
+html body #tl-left-footer {
+  background: #1A1E27;
+  border-top: 1px solid var(--line);
+  padding: 12px 16px;
+}
+
+/* 5-Tab Color-Coded Media Bin */
+html body .tl-bin-tab {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  border-radius: 8px;
+  padding: 7px 2px;
+  gap: 3px;
+  background: var(--panel);
+  border-color: var(--line);
+}
+html body .tl-bin-tab-ic {
+  font-size: 13px;
+}
+
+/* Collapsible Left Accordions */
+html body details.tl-accordion {
+  background: var(--bg-elev);
+  border-color: var(--line);
+  overflow: hidden;
+}
+html body details.tl-accordion > summary {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 10px 12px;
+}
+
+/* Monitor Stage */
+html body #tl-monitor-pane {
+  background:
+    radial-gradient(640px circle at 50% 44%, rgba(240, 106, 56, 0.045), transparent 68%),
+    linear-gradient(180deg, #151820 0%, #12141A 100%);
+}
+html body #tl-preview-frame {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.52);
+}
+html body #tl-monitor-hud {
+  border-radius: var(--r-pill);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  padding: 4px 11px;
+  background: rgba(16, 19, 26, 0.78);
+}
+
+/* Bottom Timeline Board & Transport Toolbar */
+html body #vid-timeline-board {
+  background: #161922 !important;
+  border-top: 1px solid rgba(240, 106, 56, 0.32);
+  padding: 10px 14px;
+  gap: 8px;
+}
+html body #tl-capcut-bar {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+html body .tl-bar-group {
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px 4px;
+  gap: 4px;
+}
+html body .tl-tool-btn {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  border-radius: 7px;
+  padding: 5px 10px;
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+html body #btn-tl-play {
+  min-width: 38px;
+  border-radius: 8px;
+  color: #FFFDFB;
+  background: linear-gradient(180deg, #F27241, #DA5524);
+  border-color: rgba(245, 125, 80, 0.75);
+}
+html body #tl-timecode {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  border-radius: 7px;
+  background: #10131A;
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+  color: #FFA07A;
+}
+
+/* Pixel-Aligned Ruler & Track Labels (MUST share identical 40px width!) */
+html body #tl-ruler-row {
+  height: 26px;
+  border-radius: 8px;
+  background: #12151C;
+  border: 1px solid var(--line);
+}
+html body .tl-ruler-corner,
+html body .tl-lane-labels {
+  width: 40px !important;
+  background: #1A1E27;
+}
+html body .tl-ruler-corner {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+}
+html body .tl-tick-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* Multi-Track Canvas (lane/block heights strictly match timeline_direct.js math) */
+html body #tl-direct-stage {
+  border-radius: 10px;
+  background: #11141B;
+  border: 1px solid var(--line);
+}
+html body .tl-lane-label {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+html body .tl-lane-label.is-v2 {
+  font-size: 10px;
+  min-height: 36px;
+}
+html body .tl-lane-label.is-v1 {
+  height: 50px !important;
+}
+html body .tl-lane-label.is-t1 {
+  min-height: 34px;
+}
+html body .tl-lane-label.is-a1 {
+  min-height: 38px;
+}
+
+html body .tl-direct-block {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 6px;
+}
+html body .tl-direct-block-dur {
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+html body .tl-kind-pill,
+html body .tl-fx-badge {
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+html body .tl-joint-pill {
+  top: 14px !important;
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+html body .tl-direct-del {
+  width: 16px;
+  height: 16px;
+  line-height: 14px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+/* Inspector Controls, Transition & Effect Cards */
+html body .tl-insp-tab {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  border-radius: 7px;
+  padding: 6px 5px;
+}
+html body .tl-insp-slider-head {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+}
+html body .tl-insp-slider-head span:last-child {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+html body .tl-filter-chip {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  border-radius: 7px;
+  padding: 7px 4px;
+}
+html body .tl-tr-card,
+html body .tl-fx-card {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  border-radius: 8px;
+  padding: 7px 9px;
+  gap: 7px;
+  background: var(--panel);
+}
+html body .tl-tr-icon,
+html body .tl-fx-mini-badge {
+  border-radius: 6px;
+}
+html body .tl-fx-mini-badge {
+  font-size: 9.5px;
+  min-width: 34px;
+  height: 22px;
+}
+html body .tl-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+html body .tl-win-btn {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  border-radius: 6px;
+  padding: 4px 7px;
+}
+
+html body .tl-splitter-v::after,
+html body .tl-splitter-h::after {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+html body .tl-floating {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+}
+
+/* ============================================================================
+   7. Dialogs, Shortcuts Modal, Spotlight Tour & Toasts
+   ============================================================================ */
+
+html body dialog#welcome-modal,
+html body dialog#cf-wizard-modal,
+html body dialog#frame-picker-modal,
+html body dialog#lightbox,
+html body dialog#char-modal {
+  border-radius: var(--r-lg);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-top: 2px solid var(--accent);
+  background: #191D26;
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+html body dialog#welcome-modal {
+  max-width: min(92vw, 640px);
+  max-height: 90vh;
+}
+html body dialog#welcome-modal > div {
+  max-height: 90vh;
+}
+html body dialog#welcome-modal > div > div:nth-child(2) {
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+html body dialog#cf-wizard-modal {
+  max-width: min(94vw, 720px);
+}
+html body dialog#char-modal {
+  max-width: min(92vw, 560px);
+}
+
+html body dialog::backdrop,
+html body dialog#lightbox::backdrop,
+html body dialog#welcome-modal::backdrop,
+html body dialog#cf-wizard-modal::backdrop,
+html body dialog#frame-picker-modal::backdrop,
+html body dialog#char-modal::backdrop {
+  background: rgba(8, 10, 15, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+html body #tl-shortcuts-modal {
+  background: rgba(8, 10, 15, 0.72);
+  backdrop-filter: blur(8px);
+}
+html body .tl-sc-card {
+  border-radius: var(--r-lg);
+  background: #1B1F29;
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: var(--shadow-lg);
+}
+html body .tl-sc-head {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+html body .tl-sc-desc {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+html body .tl-sc-kbd {
+  font-size: 11px;
+  border-radius: var(--r-xs);
+  padding: 3px 7px;
+  background: var(--bg);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+html body #tour-spotlight {
+  border-radius: 10px;
+  border-color: var(--accent);
+}
+html body #tour-card {
+  width: 372px;
+  border-radius: 14px;
+  background: #1C2029;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 2px solid var(--accent);
+  box-shadow: var(--shadow-lg);
+}
+
+html body .toast-item {
+  background: #212633 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  box-shadow: var(--shadow-md);
+}

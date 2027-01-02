@@ -154,6 +154,19 @@
         });
         imWrap.appendChild(addBtn);
 
+        const ovBtn = document.createElement('button');
+        ovBtn.type = 'button';
+        ovBtn.textContent = '◫';
+        ovBtn.title = isEn() ? 'Add as Overlay (V2+)' : 'Üste Bindir (V2+)';
+        ovBtn.className = 'absolute top-1 left-1 font-mono text-[10px] leading-none bg-bg/90 border border-[#A855F7]/75 text-[#D8B4FE] hover:bg-[#A855F7] hover:text-[#111111] px-1 py-0.5 cursor-pointer';
+        ovBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (window.StudioTimelineOverlays && typeof window.StudioTimelineOverlays.addOverlay === 'function') {
+            window.StudioTimelineOverlays.addOverlay(item, 'image');
+          }
+        });
+        imWrap.appendChild(ovBtn);
+
         const meta = document.createElement('div');
         meta.className = 'px-1.5 py-1 flex items-center justify-between gap-1 font-mono text-[8px] text-muted';
         const nm = document.createElement('span');
@@ -224,9 +237,91 @@
     });
   }
 
+  async function removePhotoBackground(target, kind) {
+    const b = api();
+    const pro = P();
+    if (!b || typeof b.remove_background !== 'function' || !target || !target.video_path) {
+      toast(isEn() ? 'Background removal unavailable.' : 'Arka plan silme hazır değil.', 'err');
+      return null;
+    }
+    toast(isEn() ? 'Removing background (AI RMBG)...' : 'Arka plan siliniyor (AI RMBG)...', 'info');
+    try {
+      const res = await b.remove_background(target.video_path, true);
+      if (!res || !res.ok || !res.abs_path) {
+        toast((res && res.error) || (isEn() ? 'Background removal failed.' : 'Arka plan silinemedi.'), 'err');
+        return null;
+      }
+      if (C() && typeof C().pushUndo === 'function') C().pushUndo();
+      if (!target.original_video_path) {
+        target.original_video_path = target.video_path;
+        target.original_image_url = target.image_url || '';
+        target.original_filename = target.filename || '';
+      }
+      const nextUrl = res.image_url || res.data_url || '';
+      target.video_path = res.abs_path;
+      target.image_url = nextUrl;
+      target.thumb_data_url = nextUrl || target.thumb_data_url || '';
+      target.filename = res.filename || target.filename;
+      target.has_alpha = true;
+
+      if (pro) pro.renderBoard();
+      const ph = C() && typeof C().getPlayhead === 'function' ? C().getPlayhead() : 0;
+      const playing = C() && typeof C().isPlaying === 'function' ? C().isPlaying() : false;
+      if (kind === 'overlay' && window.StudioTimelineOverlays && typeof window.StudioTimelineOverlays.sync === 'function') {
+        window.StudioTimelineOverlays.sync(ph, playing, true);
+      } else if (window.StudioTimelineCompositor && typeof window.StudioTimelineCompositor.sync === 'function') {
+        window.StudioTimelineCompositor.sync(ph, playing, true);
+      }
+      if (I()) {
+        I().render();
+        I().applyLivePreview(ph);
+      }
+      refreshPhotoBin();
+      const engLabel = res.model_label || res.engine_used || 'PNG';
+      toast(
+        isEn() ? `Background removed (${engLabel})!` : `Arka plan silindi (${engLabel})!`,
+        res.notice ? 'info' : 'ok'
+      );
+      return res;
+    } catch (err) {
+      toast(String(err || 'RMBG hatası'), 'err');
+      return null;
+    }
+  }
+
+  function restoreOriginalPhoto(target, kind) {
+    const pro = P();
+    if (!target || !target.original_video_path) return;
+    if (C() && typeof C().pushUndo === 'function') C().pushUndo();
+    target.video_path = target.original_video_path;
+    target.image_url = target.original_image_url || '';
+    target.thumb_data_url = target.original_image_url || target.thumb_data_url || '';
+    target.filename = target.original_filename || target.filename;
+    target.has_alpha = false;
+    delete target.original_video_path;
+    delete target.original_image_url;
+    delete target.original_filename;
+
+    if (pro) pro.renderBoard();
+    const ph = C() && typeof C().getPlayhead === 'function' ? C().getPlayhead() : 0;
+    const playing = C() && typeof C().isPlaying === 'function' ? C().isPlaying() : false;
+    if (kind === 'overlay' && window.StudioTimelineOverlays && typeof window.StudioTimelineOverlays.sync === 'function') {
+      window.StudioTimelineOverlays.sync(ph, playing, true);
+    } else if (window.StudioTimelineCompositor && typeof window.StudioTimelineCompositor.sync === 'function') {
+      window.StudioTimelineCompositor.sync(ph, playing, true);
+    }
+    if (I()) {
+      I().render();
+      I().applyLivePreview(ph);
+    }
+    toast(isEn() ? 'Restored original photo.' : 'Orijinal fotoğrafa dönüldü.', 'info');
+  }
+
   window.StudioTimelinePhotos = {
     refreshPhotoBin,
     addPhotoToTimeline,
+    removePhotoBackground,
+    restoreOriginalPhoto,
     getCount: () => photoCache.length,
     onLanguageChange: refreshPhotoBin,
   };

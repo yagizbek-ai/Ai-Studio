@@ -20,6 +20,7 @@ from audio_engine import (
     probe_media_info,
 )
 from generators import OUTPUTS_DIR, _slugify
+from process_manager import JobCancelledError, run_managed
 from timeline_effects_catalog import (
     TIMELINE_TRANSITIONS,
     VALID_TRANSITIONS as _VALID_TRANSITIONS,
@@ -31,8 +32,12 @@ from timeline_fx import (
     build_audio_dsp_filters,
     build_video_fx_filters,
     get_fx_presets,
-    render_styled_caption_png,
 )
+from timeline_overlays import (
+    collect_overlay_audio_tracks,
+    compose_timeline_overlays,
+)
+from timeline_subtitles import burn_ass_subtitles
 from usage_tracker import record_usage
 from vault import Vault
 from video_generators import (
@@ -73,6 +78,13 @@ def generate_audio_waveform(path_str: str) -> dict[str, Any]:
     """Generate a crisp Signal Orange #FF4F00 waveform PNG preview via FFmpeg showwavespic."""
     try:
         src = _validate_output_media(path_str, VIDEO_EXTS | AUDIO_EXTS)
+    except JobCancelledError:
+        return {
+            "ok": False,
+            "cancelled": True,
+            "error_code": "CANCELLED",
+            "error": "Kurgu render işlemi iptal edildi.",
+        }
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
 
@@ -99,12 +111,15 @@ def generate_audio_waveform(path_str: str) -> dict[str, Any]:
             "1",
             str(out_png),
         ]
-        proc = subprocess.run(
+        proc = run_managed(
             cmd,
+            category="timeline",
+            label="audio_waveform",
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             timeout=40,
             creationflags=_subprocess_flags(),
+            temp_paths=[out_png],
         )
         if proc.returncode != 0 or not out_png.is_file():
             return {"ok": False, "error": "Ses dalga formu oluşturulamadı."}
@@ -225,15 +240,18 @@ def _normalize_timeline_clip(
         "+faststart",
         str(out_path),
     ]
-    proc = subprocess.run(
+    proc = run_managed(
         cmd,
+        category="timeline",
+        label="normalize_clip",
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         timeout=180,
         creationflags=_subprocess_flags(),
+        temp_paths=[out_path],
     )
     if proc.returncode != 0 or not out_path.is_file():
-        err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-240:]
+        err_txt = (proc.stderr or b"").decode("utf-8", errors="ignore").strip()[-240:]
         raise RuntimeError(f"Klip hazırlama hatası: {err_txt}")
     return float(probe_media_info(out_path).get("duration") or out_dur)
 
@@ -255,6 +273,31 @@ def _normalize_timeline_image(
     even_w = target_w if target_w % 2 == 0 else target_w + 1
     even_h = target_h if target_h % 2 == 0 else target_h + 1
     cfg = clip_cfg if isinstance(clip_cfg, dict) else {}
+
+    # Flatten RGBA cutouts onto the chosen Frame Background color so yuv420p never shows black/green fringes
+    effective_src = src
+    try:
+        from PIL import Image
+
+        with Image.open(src) as im:
+            if im.mode in ("RGBA", "LA") or "transparency" in im.info:
+                rgba = im.convert("RGBA")
+                raw_bg = str(cfg.get("bg_color") or "#111111").strip()
+                if len(raw_bg) == 7 and raw_bg.startswith("#"):
+                    try:
+                        bg_rgb = (int(raw_bg[1:3], 16), int(raw_bg[3:5], 16), int(raw_bg[5:7], 16))
+                    except ValueError:
+                        bg_rgb = (17, 17, 17)
+                else:
+                    bg_rgb = (17, 17, 17)
+                canvas = Image.new("RGB", rgba.size, bg_rgb)
+                canvas.paste(rgba, mask=rgba.split()[3])
+                comp_path = out_path.with_name(f"{out_path.stem}_bgcomp.png")
+                canvas.save(comp_path, format="PNG")
+                effective_src = comp_path
+    except Exception:
+        effective_src = src
+
     motion = str(cfg.get("photo_motion") or "none").strip().lower()
     has_motion = motion in ("zoom_in", "zoom_out", "pan_left", "pan_right")
     vfx_parts = build_video_fx_filters(
@@ -281,7 +324,7 @@ def _normalize_timeline_image(
             f"d={total_frames}:s={even_w}x{even_h}:fps={fps}{post_str},"
             f"format=yuv420p[vout]"
         )
-        cmd = [ffmpeg_exe, "-y", "-i", str(src)]
+        cmd = [ffmpeg_exe, "-y", "-i", str(effective_src)]
     else:
         motion_tail = ""
         if motion == "pan_left":
@@ -307,7 +350,7 @@ def _normalize_timeline_image(
         post_parts = eff_parts + fade_vfx
         post_str = ("," + ",".join(post_parts)) if post_parts else ""
         vf = f"[0:v]{','.join(base_vfx)}{motion_tail}{post_str},setsar=1,fps={fps},format=yuv420p[vout]"
-        cmd = [ffmpeg_exe, "-y", "-loop", "1", "-framerate", str(fps), "-t", f"{out_dur:.3f}", "-i", str(src)]
+        cmd = [ffmpeg_exe, "-y", "-loop", "1", "-framerate", str(fps), "-t", f"{out_dur:.3f}", "-i", str(effective_src)]
 
     cmd += [
         "-f",
@@ -342,15 +385,18 @@ def _normalize_timeline_image(
         "+faststart",
         str(out_path),
     ]
-    proc = subprocess.run(
+    proc = run_managed(
         cmd,
+        category="timeline",
+        label="normalize_image",
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         timeout=180,
         creationflags=_subprocess_flags(),
+        temp_paths=[out_path],
     )
     if proc.returncode != 0 or not out_path.is_file():
-        err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-240:]
+        err_txt = (proc.stderr or b"").decode("utf-8", errors="ignore").strip()[-240:]
         raise RuntimeError(f"Fotoğraf klip hazırlama hatası: {err_txt}")
     return float(probe_media_info(out_path).get("duration") or out_dur)
 
@@ -417,12 +463,15 @@ def _combine_two_clips(
         "+faststart",
         str(out_path),
     ]
-    proc = subprocess.run(
+    proc = run_managed(
         cmd,
+        category="timeline",
+        label="combine_clips",
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         timeout=240,
         creationflags=_subprocess_flags(),
+        temp_paths=[out_path],
     )
     if proc.returncode != 0 or not out_path.is_file():
         err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-240:]
@@ -439,8 +488,9 @@ def render_timeline(
     title: str = "",
     vault: Vault | None = None,
     audio_tracks: list[dict[str, Any]] | None = None,
+    overlays: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Render a multi-track timeline (V1 clips + xfade + T1 captions + A1/A2/A-TRACK audio)."""
+    """Render a multi-track timeline (V1 clips + xfade + V2+ PiP overlays + T1 captions + A1/A2/A-TRACK audio)."""
     t0 = time.perf_counter()
     if not isinstance(clips, list) or not clips:
         return {"ok": False, "error": "Zaman çizelgesinde en az 1 video klibi olmalıdır."}
@@ -505,67 +555,37 @@ def render_timeline(
                 )
                 acc_path = merged_p
 
-            # Timed captions (T1)
-            valid_caps: list[tuple[Path, float, float]] = []
-            for idx, cap in enumerate((captions or [])[:40]):
-                txt = str(cap.get("text") or "").strip()
-                if not txt:
-                    continue
-                cs = max(0.0, float(cap.get("start_sec") or 0.0))
-                ce = float(cap.get("end_sec") or (cs + 3.0))
-                ce = max(cs + 0.3, min(acc_dur, ce))
-                if cs >= acc_dur:
-                    continue
-                png_p = tmp_dir / f"cap_{idx:02d}.png"
-                render_styled_caption_png(cap, even_w, even_h, png_p)
-                valid_caps.append((png_p, cs, ce))
-
-            video_stage_path = acc_path
-            if valid_caps:
-                cap_out = tmp_dir / "captioned.mp4"
-                cmd = [ffmpeg_exe, "-y", "-i", str(acc_path)]
-                for png_p, _, _ in valid_caps:
-                    cmd += ["-i", str(png_p)]
-                fparts: list[str] = []
-                cur_lbl = "[0:v]"
-                for i, (_, cs, ce) in enumerate(valid_caps):
-                    nxt_lbl = f"[cv{i}]" if i < len(valid_caps) - 1 else "[vout]"
-                    fparts.append(
-                        f"{cur_lbl}[{i + 1}:v]overlay=0:0:enable='between(t,{cs:.2f},{ce:.2f})'{nxt_lbl}"
-                    )
-                    cur_lbl = nxt_lbl
-                cmd += [
-                    "-filter_complex",
-                    ";".join(fparts),
-                    "-map",
-                    "[vout]",
-                    "-map",
-                    "0:a:0",
-                    "-c:v",
-                    "libx264",
-                    "-preset",
-                    "fast",
-                    "-crf",
-                    "20",
-                    "-pix_fmt",
-                    "yuv420p",
-                    "-c:a",
-                    "copy",
-                    "-movflags",
-                    "+faststart",
-                    str(cap_out),
-                ]
-                proc = subprocess.run(
-                    cmd,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
-                    timeout=240,
-                    creationflags=_subprocess_flags(),
+            # Multi-layer V2+ Photo/Video Overlays (PiP) right over merged V1 track before captions
+            overlay_count = 0
+            if overlays:
+                ov_out = tmp_dir / "overlaid.mp4"
+                acc_path, overlay_count = compose_timeline_overlays(
+                    base_video=acc_path,
+                    base_dur=acc_dur,
+                    overlays=overlays,
+                    target_w=even_w,
+                    target_h=even_h,
+                    out_path=ov_out,
+                    validate_fn=_validate_output_media,
+                    allowed_exts=VIDEO_EXTS | IMAGE_EXTS,
+                    ffmpeg_exe=ffmpeg_exe,
+                    subprocess_flags=_subprocess_flags(),
                 )
-                if proc.returncode != 0 or not cap_out.is_file():
-                    err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-240:]
-                    raise RuntimeError(f"Altyazı gömme hatası: {err_txt}")
-                video_stage_path = cap_out
+
+            # Timed captions (T1) via ASS / libass (with automatic PNG fallback)
+            video_stage_path = acc_path
+            if captions:
+                cap_out = tmp_dir / "captioned.mp4"
+                video_stage_path, _ = burn_ass_subtitles(
+                    input_video=acc_path,
+                    captions=captions,
+                    width=even_w,
+                    height=even_h,
+                    max_dur=acc_dur,
+                    out_path=cap_out,
+                    ffmpeg_exe=ffmpeg_exe,
+                    tmp_dir=tmp_dir,
+                )
 
             # Multi-track audio mixing (V1 + A1 voiceover + A2 music/ambient + extra audio_tracks)
             clip_vol = max(0.0, min(1.5, float(acfg.get("clip_volume") if acfg.get("clip_volume") is not None else 1.0)))
@@ -635,6 +655,17 @@ def render_timeline(
                         "loop": loop_on,
                         "cfg": tr,
                     }
+                )
+
+            # Also mix audio from any unmuted video overlays on V2+
+            if overlays:
+                valid_audio_tracks.extend(
+                    collect_overlay_audio_tracks(
+                        overlays=overlays,
+                        base_dur=acc_dur,
+                        validate_fn=_validate_output_media,
+                        allowed_exts=VIDEO_EXTS | IMAGE_EXTS,
+                    )
                 )
 
             VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
@@ -761,12 +792,15 @@ def render_timeline(
                     "+faststart",
                     str(final_path),
                 ]
-                proc = subprocess.run(
+                proc = run_managed(
                     cmd,
+                    category="timeline",
+                    label="mix_final_audio",
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.PIPE,
                     timeout=180,
                     creationflags=_subprocess_flags(),
+                    temp_paths=[final_path],
                 )
                 if proc.returncode != 0 or not final_path.is_file():
                     err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-240:]
@@ -799,7 +833,15 @@ def render_timeline(
                 "size_mb": round(size_bytes / (1024 * 1024), 2),
                 "elapsed_ms": elapsed_ms,
                 "clip_count": len(norm_clips),
+                "overlay_count": overlay_count,
                 "audio_track_count": len(valid_audio_tracks),
             }
+    except JobCancelledError:
+        return {
+            "ok": False,
+            "cancelled": True,
+            "error_code": "CANCELLED",
+            "error": "Kurgu render işlemi iptal edildi.",
+        }
     except Exception as exc:
         return {"ok": False, "error": str(exc)}

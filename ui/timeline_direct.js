@@ -92,6 +92,9 @@
 
   function syncSelection() {
     const sel = I() ? I().getSelection() : { kind: null, id: '' };
+    document.querySelectorAll('#tl-direct-v2 [data-d-id]').forEach((el) => {
+      el.classList.toggle('tl-item-selected', sel.kind === 'overlay' && el.dataset.dId === sel.id);
+    });
     document.querySelectorAll('#tl-direct-v1 [data-d-id]').forEach((el) => {
       el.classList.toggle('tl-item-selected', sel.kind === 'clip' && el.dataset.dId === sel.id);
     });
@@ -156,8 +159,24 @@
     return b;
   }
 
+  function packTrackRows(items, getRange) {
+    const rowEnds = [];
+    return items.map((item) => {
+      const [st, en] = getRange(item);
+      let rowIdx = rowEnds.findIndex((endT) => st >= endT - 0.04);
+      if (rowIdx < 0) {
+        rowIdx = rowEnds.length;
+        rowEnds.push(en);
+      } else {
+        rowEnds[rowIdx] = Math.max(rowEnds[rowIdx], en);
+      }
+      return { item, rowIdx, st, en };
+    });
+  }
+
   function render() {
     const canvas = $('tl-direct-canvas');
+    const v2Lane = $('tl-direct-v2');
     const vLane = $('tl-direct-v1');
     const tLane = $('tl-direct-t1');
     const aLane = $('tl-direct-audio');
@@ -167,15 +186,144 @@
     const zoom = getZoom();
     let totalDur = 0;
     (pro.state.tlClips || []).forEach((c) => { totalDur += clipEffDur(c); });
+    (pro.state.tlOverlays || []).forEach((o) => { totalDur = Math.max(totalDur, (Number(o.offset_sec) || 0) + audioEffDur(o)); });
     (pro.state.tlCaptions || []).forEach((c) => { totalDur = Math.max(totalDur, Number(c.end_sec) || 0); });
     (pro.state.tlAudioTracks || []).forEach((a) => { totalDur = Math.max(totalDur, (Number(a.offset_sec) || 0) + audioEffDur(a)); });
 
     const widthPx = Math.max(600, Math.ceil((Math.max(10, totalDur) + 3) * zoom));
     canvas.style.width = `${widthPx}px`;
-    [vLane, tLane, aLane].forEach((ln) => {
+    [v2Lane, vLane, tLane, aLane].forEach((ln) => {
+      if (!ln) return;
       ln.style.backgroundSize = `${Math.max(20, Math.round(zoom))}px 100%`;
       clearEl(ln);
     });
+
+    // --- Lane V2+: Video & Photo Overlays (PiP, multi-row auto-stacked, drag + head/tail trim) ---
+    if (v2Lane) {
+      const ovList = Array.isArray(pro.state.tlOverlays) ? pro.state.tlOverlays : [];
+      const ovPacked = packTrackRows(ovList, (ov) => {
+        const off = Math.max(0, Number(ov.offset_sec) || 0);
+        return [off, off + audioEffDur(ov)];
+      });
+      const ovRows = Math.max(1, ovPacked.reduce((mx, p) => Math.max(mx, p.rowIdx + 1), 0));
+      const ovLaneH = Math.max(36, ovRows * 33 + 4);
+      v2Lane.style.height = `${ovLaneH}px`;
+      const v2LabelEl = document.querySelector('#tl-direct-stage .tl-lane-label.is-v2');
+      if (v2LabelEl) v2LabelEl.style.height = `${ovLaneH}px`;
+
+      ovPacked.forEach(({ item: ov, rowIdx }) => {
+        const off = Math.max(0, Number(ov.offset_sec) || 0);
+        const effDur = audioEffDur(ov);
+        const isImg = ov.media_type === 'image';
+        const blk = document.createElement('div');
+        blk.className = isImg ? 'tl-direct-block is-overlay is-ov-img' : 'tl-direct-block is-overlay';
+        blk.dataset.dId = ov.id;
+        blk.style.top = `${4 + rowIdx * 33}px`;
+        blk.style.left = `${Math.round(off * zoom)}px`;
+        blk.style.width = `${Math.max(28, Math.round(effDur * zoom))}px`;
+        if (ov.thumb_data_url || ov.image_url) {
+          const bg = ov.thumb_data_url || ov.image_url;
+          const tint = isImg ? 'rgba(56,189,248,0.22)' : 'rgba(168,85,247,0.24)';
+          blk.style.backgroundImage = `linear-gradient(90deg, rgba(16,17,20,0.74), ${tint}), url("${bg}")`;
+          blk.style.backgroundSize = 'cover';
+          blk.style.backgroundPosition = 'center';
+        }
+        const hL = document.createElement('span');
+        hL.className = 'tl-resize-handle-l';
+        const hR = document.createElement('span');
+        hR.className = 'tl-resize-handle-r';
+        const lbl = document.createElement('span');
+        lbl.className = 'tl-direct-block-lbl';
+        lbl.textContent = `${isImg ? 'IMG' : 'VID'} · ${ov.filename || 'overlay'}`;
+        const dEl = document.createElement('span');
+        dEl.className = 'tl-direct-block-dur';
+        dEl.textContent = `${effDur.toFixed(1)}s`;
+        blk.appendChild(hL);
+        blk.appendChild(lbl);
+        blk.appendChild(dEl);
+        blk.appendChild(makeQuickDel('overlay', ov.id));
+        blk.appendChild(hR);
+
+        bindResizeHandle(hL, blk, 'l',
+          () => ({ st: Number(ov.start_sec) || 0, en: Number(ov.end_sec) || Number(ov.src_duration) || 4, off: Number(ov.offset_sec) || 0, spd: Math.max(0.25, Number(ov.speed) || 1) }),
+          (dx, o) => {
+            if (isImg) {
+              const dSec = dx / zoom;
+              const newDur = Math.max(0.3, Math.min(60, (o.en - o.st) - dSec));
+              const used = (o.en - o.st) - newDur;
+              ov.offset_sec = Number(Math.max(0, o.off + used).toFixed(2));
+              ov.end_sec = Number(newDur.toFixed(2));
+              blk.style.left = `${Math.round(ov.offset_sec * zoom)}px`;
+              blk.style.width = `${Math.max(28, Math.round(newDur * zoom))}px`;
+              dEl.textContent = `${newDur.toFixed(1)}s`;
+              return `${newDur.toFixed(1)}s`;
+            }
+            const nextSt = Math.max(0, Math.min(o.en - 0.25, o.st + (dx / zoom) * o.spd));
+            ov.start_sec = Number(nextSt.toFixed(2));
+            ov.offset_sec = Number(Math.max(0, o.off + (nextSt - o.st) / o.spd).toFixed(2));
+            const newDur = (o.en - ov.start_sec) / o.spd;
+            blk.style.left = `${Math.round(ov.offset_sec * zoom)}px`;
+            blk.style.width = `${Math.max(28, Math.round(newDur * zoom))}px`;
+            dEl.textContent = `${newDur.toFixed(1)}s`;
+            return `IN ${ov.start_sec.toFixed(1)}s · ${newDur.toFixed(1)}s`;
+          },
+          () => { pro.renderBoard(); if (I()) I().render(); }
+        );
+        bindResizeHandle(hR, blk, 'r',
+          () => ({ st: Number(ov.start_sec) || 0, en: Number(ov.end_sec) || Number(ov.src_duration) || 4, src: isImg ? 60 : (Number(ov.src_duration) || 60), spd: Math.max(0.25, Number(ov.speed) || 1) }),
+          (dx, o) => {
+            const nextEn = Math.max(o.st + 0.25, Math.min(o.src, o.en + (dx / zoom) * o.spd));
+            ov.end_sec = Number(nextEn.toFixed(2));
+            const newDur = (ov.end_sec - o.st) / o.spd;
+            blk.style.width = `${Math.max(28, Math.round(newDur * zoom))}px`;
+            dEl.textContent = `${newDur.toFixed(1)}s`;
+            return `OUT ${ov.end_sec.toFixed(1)}s · ${newDur.toFixed(1)}s`;
+          },
+          () => { pro.renderBoard(); if (I()) I().render(); }
+        );
+
+        blk.addEventListener('pointerdown', (ev) => {
+          if (ev.target === hL || ev.target === hR || (ev.target.closest && ev.target.closest('.tl-direct-del'))) return;
+          const startX = ev.clientX;
+          const origOff = Number(ov.offset_sec) || 0;
+          let moved = false;
+          blk.setPointerCapture(ev.pointerId);
+          const move = (mEv) => {
+            const dx = mEv.clientX - startX;
+            if (!moved && Math.abs(dx) < 4) return;
+            if (!moved) {
+              moved = true;
+              if (C() && typeof C().pushUndo === 'function') C().pushUndo();
+              blk.classList.add('is-dragging');
+            }
+            const nxt = snapSec(Math.max(0, origOff + dx / zoom), zoom, getClipEdges());
+            ov.offset_sec = Number(nxt.toFixed(2));
+            blk.style.left = `${Math.round(ov.offset_sec * zoom)}px`;
+            showTooltip(`V2+ ${ov.offset_sec.toFixed(1)}s`, mEv.clientX, mEv.clientY);
+          };
+          const up = () => {
+            blk.classList.remove('is-dragging');
+            hideTooltip();
+            blk.removeEventListener('pointermove', move);
+            blk.removeEventListener('pointerup', up);
+            blk.removeEventListener('pointercancel', up);
+            if (!moved) {
+              if (I()) I().select('overlay', ov.id);
+              if (C()) C().setPlayhead(origOff + 0.02, true);
+              return;
+            }
+            pro.renderBoard();
+            if (window.StudioTimelineOverlays) window.StudioTimelineOverlays.sync(C() ? C().getPlayhead() : 0, C() ? C().isPlaying() : false, false);
+            if (I()) I().render();
+          };
+          blk.addEventListener('pointermove', move);
+          blk.addEventListener('pointerup', up);
+          blk.addEventListener('pointercancel', up);
+        });
+
+        v2Lane.appendChild(blk);
+      });
+    }
 
     // --- Lane V1: Video Clips (edge-trim + drag-reorder) ---
     let cursor = 0;
@@ -202,21 +350,31 @@
       hL.className = 'tl-resize-handle-l';
       const hR = document.createElement('span');
       hR.className = 'tl-resize-handle-r';
+      const topRow = document.createElement('div');
+      topRow.className = 'tl-v1-top';
       const lbl = document.createElement('span');
       lbl.className = 'tl-direct-block-lbl';
-      lbl.textContent = `${idx + 1}. ${isImg ? '[IMG] ' : ''}${clip.filename || 'clip'}`;
-      const dEl = document.createElement('span');
-      dEl.className = 'tl-direct-block-dur';
-      dEl.textContent = `${dur.toFixed(1)}s`;
-      blk.appendChild(hL);
-      blk.appendChild(lbl);
+      lbl.textContent = `${idx + 1}. ${clip.filename || 'clip'}`;
+      topRow.appendChild(lbl);
       if (clip.effect_preset && clip.effect_preset !== 'none') {
         const fxBadge = document.createElement('span');
         fxBadge.className = 'tl-fx-badge';
         fxBadge.textContent = 'FX';
-        blk.appendChild(fxBadge);
+        topRow.appendChild(fxBadge);
       }
-      blk.appendChild(dEl);
+      const botRow = document.createElement('div');
+      botRow.className = 'tl-v1-bot';
+      const kindPill = document.createElement('span');
+      kindPill.className = isImg ? 'tl-kind-pill is-img' : 'tl-kind-pill';
+      kindPill.textContent = isImg ? 'IMG' : 'VID';
+      const dEl = document.createElement('span');
+      dEl.className = 'tl-direct-block-dur';
+      dEl.textContent = `${dur.toFixed(1)}s`;
+      botRow.appendChild(kindPill);
+      botRow.appendChild(dEl);
+      blk.appendChild(hL);
+      blk.appendChild(topRow);
+      blk.appendChild(botRow);
       blk.appendChild(makeQuickDel('clip', clip.id));
       blk.appendChild(hR);
 
@@ -403,15 +561,25 @@
       }
     });
 
-    // --- Lane T1: Captions (free horizontal slide + edge-resize) ---
-    (pro.state.tlCaptions || []).forEach((cap, idx) => {
+    // --- Lane T1: Captions (auto-stacked rows + free horizontal slide + edge-resize) ---
+    const capPacked = packTrackRows(pro.state.tlCaptions || [], (cap) => {
       const st = Math.max(0, Number(cap.start_sec) || 0);
       const en = Math.max(st + 0.3, Number(cap.end_sec) || st + 2.5);
+      return [st, en];
+    });
+    const capRows = Math.max(1, capPacked.reduce((mx, p) => Math.max(mx, p.rowIdx + 1), 0));
+    const capLaneH = Math.max(34, capRows * 30 + 4);
+    tLane.style.height = `${capLaneH}px`;
+    const tLabelEl = document.querySelector('#tl-direct-stage .tl-lane-label.is-t1');
+    if (tLabelEl) tLabelEl.style.height = `${capLaneH}px`;
+
+    capPacked.forEach(({ item: cap, rowIdx, st, en }, idx) => {
       const dur = en - st;
 
       const blk = document.createElement('div');
       blk.className = 'tl-direct-block is-caption';
       blk.dataset.dId = String(idx);
+      blk.style.top = `${4 + rowIdx * 30}px`;
       blk.style.left = `${Math.round(st * zoom)}px`;
       blk.style.width = `${Math.max(24, Math.round(dur * zoom))}px`;
 
@@ -497,13 +665,24 @@
       tLane.appendChild(blk);
     });
 
-    // --- Lane A+: Audio Tracks (free horizontal offset drag + NLE head/tail trim) ---
-    (pro.state.tlAudioTracks || []).forEach((tr) => {
+    // --- Lane A+: Audio Tracks (auto-stacked rows + free horizontal drag + NLE trim) ---
+    const audPacked = packTrackRows(pro.state.tlAudioTracks || [], (tr) => {
+      const off = Math.max(0, Number(tr.offset_sec) || 0);
+      return [off, off + audioEffDur(tr)];
+    });
+    const audRows = Math.max(1, audPacked.reduce((mx, p) => Math.max(mx, p.rowIdx + 1), 0));
+    const audLaneH = Math.max(38, audRows * 33 + 5);
+    aLane.style.height = `${audLaneH}px`;
+    const aLabelEl = document.querySelector('#tl-direct-stage .tl-lane-label.is-a1');
+    if (aLabelEl) aLabelEl.style.height = `${audLaneH}px`;
+
+    audPacked.forEach(({ item: tr, rowIdx }) => {
       const off = Math.max(0, Number(tr.offset_sec) || 0);
       const effDur = audioEffDur(tr);
       const blk = document.createElement('div');
       blk.className = 'tl-direct-block is-audio';
       blk.dataset.dId = tr.id;
+      blk.style.top = `${4 + rowIdx * 33}px`;
       blk.style.left = `${Math.round(off * zoom)}px`;
       blk.style.width = `${Math.max(26, Math.round(effDur * zoom))}px`;
       if (tr.muted) blk.style.opacity = '0.45';
@@ -620,7 +799,7 @@
     }
 
     // Clicking empty space on any lane jumps the playhead there
-    ['tl-direct-v1', 'tl-direct-t1', 'tl-direct-audio'].forEach((id) => {
+    ['tl-direct-v2', 'tl-direct-v1', 'tl-direct-t1', 'tl-direct-audio'].forEach((id) => {
       const ln = $(id);
       if (!ln) return;
       ln.addEventListener('pointerdown', (ev) => {
@@ -630,6 +809,59 @@
         if (C()) C().setPlayhead(x / getZoom(), true);
       });
     });
+
+    // Drop Videos or Photos directly onto V2+ overlay lane
+    const v2Lane = $('tl-direct-v2');
+    if (v2Lane) {
+      v2Lane.addEventListener('dragover', (ev) => {
+        const types = Array.from((ev.dataTransfer && ev.dataTransfer.types) || []);
+        if (types.includes('application/x-studio01-image') || types.includes('application/x-studio01-video') || types.includes('Files')) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          v2Lane.classList.add('is-v2-drop-target');
+        }
+      });
+      v2Lane.addEventListener('dragleave', () => v2Lane.classList.remove('is-v2-drop-target'));
+      v2Lane.addEventListener('drop', async (ev) => {
+        const types = Array.from((ev.dataTransfer && ev.dataTransfer.types) || []);
+        v2Lane.classList.remove('is-v2-drop-target');
+        const ovMod = window.StudioTimelineOverlays;
+        if (!ovMod) return;
+        const rect = v2Lane.getBoundingClientRect();
+        const dropSec = Math.max(0, (ev.clientX - rect.left) / getZoom());
+        if (types.includes('application/x-studio01-image')) {
+          ev.preventDefault(); ev.stopPropagation();
+          try {
+            const item = JSON.parse(ev.dataTransfer.getData('application/x-studio01-image'));
+            ovMod.addOverlay(item, 'image', dropSec);
+          } catch {}
+        } else if (types.includes('application/x-studio01-video')) {
+          ev.preventDefault(); ev.stopPropagation();
+          try {
+            const item = JSON.parse(ev.dataTransfer.getData('application/x-studio01-video'));
+            ovMod.addOverlay(item, 'video', dropSec);
+          } catch {}
+        } else if (types.includes('Files') && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+          ev.preventDefault(); ev.stopPropagation();
+          const ctx = S();
+          const b = ctx && ctx.state ? ctx.state.api : null;
+          if (!ctx || !b) return;
+          for (let i = 0; i < ev.dataTransfer.files.length; i++) {
+            const f = ev.dataTransfer.files[i];
+            const ext = (f.name.split('.').pop() || '').toLowerCase();
+            if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+              const dUrl = await ctx.readFileAsDataUrl(f);
+              const res = await b.import_dropped_image(f.name, dUrl);
+              if (res && res.ok) ovMod.addOverlay(res, 'image', dropSec);
+            } else if (['mp4', 'webm', 'mov'].includes(ext)) {
+              const dUrl = await ctx.readFileAsDataUrl(f);
+              const res = await b.import_dropped_video(f.name, dUrl);
+              if (res && res.ok) ovMod.addOverlay(res, 'video', dropSec);
+            }
+          }
+        }
+      });
+    }
 
     render();
   }

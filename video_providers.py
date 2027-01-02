@@ -25,22 +25,12 @@ from generators import (
     _extract_error,
 )
 
-HF_LTX25_SPACE_HOST = os.environ.get(
-    "STUDIO_HF_LTX25_HOST",
-    "https://lightricks-ltx-2-5.hf.space",
-).rstrip("/")
-HF_HUNYUAN15_SPACE_HOST = os.environ.get(
-    "STUDIO_HF_HUNYUAN15_HOST",
-    "https://multimodalart-hunyuan-video-1-5.hf.space",
-).rstrip("/")
-HF_MINIMAX_H3_SPACE_HOST = os.environ.get(
-    "STUDIO_HF_MINIMAX_H3_HOST",
-    "https://multimodalart-minimax-h3.hf.space",
-).rstrip("/")
-HF_WAN_FL_SPACE_HOST = os.environ.get(
-    "STUDIO_HF_WAN_FL_HOST",
-    "https://multimodalart-wan-2-2-first-last-frame.hf.space",
-).rstrip("/")
+from hf_registry import classify_hf_space_error, get_space_host
+
+HF_LTX25_SPACE_HOST = get_space_host("ltx25")
+HF_HUNYUAN15_SPACE_HOST = get_space_host("hunyuan15")
+HF_MINIMAX_H3_SPACE_HOST = get_space_host("minimax_h3")
+HF_WAN_FL_SPACE_HOST = get_space_host("wan_fl")
 
 POLLINATIONS_VIDEO_BASE = "https://gen.pollinations.ai/video"
 
@@ -118,13 +108,28 @@ def _run_gradio_video_call(
         json={"data": data_list},
         timeout=30,
     )
+    has_token = bool((headers.get("Authorization") or headers.get("X-HF-Authorization") or "").strip())
     if submit_resp.status_code in (429, 503):
+        err_code, err_msg = classify_hf_space_error(
+            submit_resp.status_code,
+            submit_resp.text,
+            has_token=has_token,
+            label=label,
+        )
         raise RateLimitError(
-            f"{label} ücretsiz sunucusu şu an yoğun veya kota sınırında.",
+            err_msg,
             retry_after=30,
-            code=f"HTTP_{submit_resp.status_code}",
+            code=err_code,
         )
     if submit_resp.status_code != 200:
+        err_code, err_msg = classify_hf_space_error(
+            submit_resp.status_code,
+            submit_resp.text,
+            has_token=has_token,
+            label=label,
+        )
+        if submit_resp.status_code in (404, 422):
+            raise APIError(err_msg, code=err_code)
         raise APIError(
             f"{label} başlatılamadı (HTTP {submit_resp.status_code}): {_extract_error(submit_resp)}",
             code=_classify_error_code(submit_resp.status_code, submit_resp.text),
@@ -170,9 +175,9 @@ def call_hf_ltx25_free(
 ) -> bytes:
     """Call Lightricks/LTX-2.5 Space (verified 10-param /run schema, native audio)."""
     size_map = {
-        "16:9": (768, 448),
-        "9:16": (448, 768),
-        "1:1": (576, 576),
+        "16:9": (896, 512),
+        "9:16": (512, 896),
+        "1:1": (640, 640),
     }
     req_w, req_h = size_map.get(aspect_ratio, (768, 448))
     dur_val = max(2.0, min(5.0, float(duration)))

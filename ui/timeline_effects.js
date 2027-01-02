@@ -285,12 +285,18 @@
     const clips = (pro && pro.state.tlClips) || [];
     const idx = clips.findIndex((c) => c.id === clipId);
     if (idx < 0 || idx >= clips.length - 1) return;
-    const seam = seamTimeOfClip(clipId);
-    const clipA = clips[idx];
-    // Pre-seed outgoing image immediately when clipA is a photo
-    if (clipA.media_type === 'image' && (clipA.image_url || clipA.thumb_data_url)) {
-      fxState.outgoingMap[clipA.id] = clipA.image_url || clipA.thumb_data_url;
+    if (window.StudioTimelineCompositor && typeof window.StudioTimelineCompositor.prepareSeamForPreview === 'function') {
+      window.StudioTimelineCompositor.prepareSeamForPreview(clipId, (startAt) => {
+        if (!C()) return;
+        C().setPlayhead(startAt, true);
+        if (typeof C().togglePlay === 'function') {
+          const playingNow = typeof C().isPlaying === 'function' ? C().isPlaying() : false;
+          if (!playingNow) C().togglePlay();
+        }
+      });
+      return;
     }
+    const seam = seamTimeOfClip(clipId);
     const startAt = Math.max(0, seam - 0.65);
     if (C()) {
       C().setPlayhead(startAt, true);
@@ -463,13 +469,10 @@
     }
   }
 
-  function applyLivePreview(ph, activeClip, activeIdx, localSec, dur) {
-    const outImg = $('tl-trans-out');
-    const fxOv = $('tl-fx-overlay');
+  function computeClipEffectStyle(ph, activeClip, localSec, dur, applyOverlay) {
+    const fxOv = applyOverlay ? $('tl-fx-overlay') : null;
     const outFilters = [];
     const outTransforms = [];
-    let outOpacity = null;
-    let outClipPath = '';
 
     if (fxOv) {
       fxOv.className = 'pointer-events-none';
@@ -495,7 +498,7 @@
           fxOv.style.opacity = (0.35 + 0.45 * k).toFixed(2);
         }
       } else if (fxId === 'dream_glow') {
-        outFilters.push(`brightness(${(1.04 + 0.08 * k).toFixed(2)})`, `saturate(${(1.1 + 0.2 * k).toFixed(2)})`, `contrast(0.96)`);
+        outFilters.push(`brightness(${(1.04 + 0.08 * k).toFixed(2)})`, `saturate(${(1.1 + 0.2 * k).toFixed(2)})`, 'contrast(0.96)');
         if (fxOv) fxOv.classList.add('fx-ov-glow');
       } else if (fxId === 'soft_vignette' && fxOv) {
         fxOv.classList.add('fx-ov-vignette');
@@ -534,111 +537,12 @@
         outFilters.push(`hue-rotate(${Math.round(120 + 55 * k)}deg)`, 'saturate(1.9)', 'contrast(1.25)');
       }
     }
+    return { filters: outFilters, transforms: outTransforms };
+  }
 
-    // Live Seam Transition Preview (Video ↔ Photo / Video ↔ Video / Photo ↔ Photo)
-    const pro = P();
-    const clips = (pro && pro.state.tlClips) || [];
-    const prevClip = activeIdx > 0 ? clips[activeIdx - 1] : null;
-    const prevTr = prevClip ? String(prevClip.transition || 'cut').toLowerCase() : 'cut';
-    const tdur = prevClip ? Math.max(0.15, Math.min(2.0, Number(prevClip.transition_dur) || 0.5)) : 0;
-
-    if (!outImg || !prevClip || prevTr === 'cut' || localSec < 0 || localSec > tdur) {
-      if (outImg) {
-        outImg.classList.add('hidden');
-        outImg.style.cssText = '';
-      }
-      return { filters: outFilters, transforms: outTransforms, opacity: outOpacity, clipPath: outClipPath };
-    }
-
-    const p = Math.max(0, Math.min(1, localSec / tdur));
-    const prevSrc = fxState.outgoingMap[prevClip.id] || prevClip.image_url || prevClip.thumb_data_url || '';
-    const meta = getTransitionMeta(prevTr);
-    const kind = meta ? meta.preview_kind : 'fade';
-
-    if (prevSrc) {
-      if (outImg.getAttribute('src') !== prevSrc) outImg.src = prevSrc;
-      outImg.classList.remove('hidden');
-      outImg.style.opacity = '1';
-      outImg.style.transform = '';
-      outImg.style.clipPath = '';
-      outImg.style.filter = '';
-    } else {
-      outImg.classList.add('hidden');
-    }
-
-    if (kind === 'dip_black' || kind === 'dip_white' || kind === 'dip_gray') {
-      const dipCol = kind === 'dip_white' ? '#ffffff' : (kind === 'dip_gray' ? '#6b7280' : '#000000');
-      if (p < 0.5) {
-        outImg.style.opacity = '1';
-        outOpacity = 0;
-        if (fxOv) fxOv.style.background = `${dipCol}${Math.round(p * 2 * 255).toString(16).padStart(2, '0')}`;
-      } else {
-        outImg.classList.add('hidden');
-        outOpacity = 1;
-        if (fxOv) fxOv.style.background = `${dipCol}${Math.round((1 - p) * 2 * 255).toString(16).padStart(2, '0')}`;
-      }
-    } else if (kind === 'slide_l') {
-      outImg.style.transform = `translateX(${(-p * 100).toFixed(1)}%)`;
-      outTransforms.push(`translateX(${((1 - p) * 100).toFixed(1)}%)`);
-    } else if (kind === 'slide_r') {
-      outImg.style.transform = `translateX(${(p * 100).toFixed(1)}%)`;
-      outTransforms.push(`translateX(${(-(1 - p) * 100).toFixed(1)}%)`);
-    } else if (kind === 'slide_u') {
-      outImg.style.transform = `translateY(${(-p * 100).toFixed(1)}%)`;
-      outTransforms.push(`translateY(${((1 - p) * 100).toFixed(1)}%)`);
-    } else if (kind === 'slide_d') {
-      outImg.style.transform = `translateY(${(p * 100).toFixed(1)}%)`;
-      outTransforms.push(`translateY(${(-(1 - p) * 100).toFixed(1)}%)`);
-    } else if (kind === 'cover_l') {
-      outTransforms.push(`translateX(${((1 - p) * 100).toFixed(1)}%)`);
-    } else if (kind === 'wipe_l' || kind === 'wind_l' || kind === 'slice') {
-      outClipPath = `inset(0 0 0 ${((1 - p) * 100).toFixed(1)}%)`;
-    } else if (kind === 'wipe_r' || kind === 'wind_r') {
-      outClipPath = `inset(0 ${((1 - p) * 100).toFixed(1)}% 0 0)`;
-    } else if (kind === 'wipe_u') {
-      outClipPath = `inset(${((1 - p) * 100).toFixed(1)}% 0 0 0)`;
-    } else if (kind === 'wipe_d') {
-      outClipPath = `inset(0 0 ${((1 - p) * 100).toFixed(1)}% 0)`;
-    } else if (kind === 'curtain_h') {
-      const m = ((1 - p) * 50).toFixed(1);
-      outClipPath = `inset(0 ${m}% 0 ${m}%)`;
-    } else if (kind === 'curtain_v') {
-      const m = ((1 - p) * 50).toFixed(1);
-      outClipPath = `inset(${m}% 0 ${m}% 0)`;
-    } else if (kind === 'circle_open' || kind === 'radial') {
-      outClipPath = `circle(${(p * 76).toFixed(1)}% at 50% 50%)`;
-    } else if (kind === 'circle_close') {
-      outImg.style.clipPath = `circle(${((1 - p) * 76).toFixed(1)}% at 50% 50%)`;
-      outImg.style.zIndex = '4';
-    } else if (kind === 'rect' || kind === 'diag') {
-      const m = ((1 - p) * 50).toFixed(1);
-      outClipPath = `inset(${m}% ${m}% ${m}% ${m}%)`;
-    } else if (kind === 'zoom') {
-      outImg.style.opacity = (1 - p).toFixed(2);
-      outImg.style.transform = `scale(${(1 + 0.35 * p).toFixed(3)})`;
-      outOpacity = p;
-      outTransforms.push(`scale(${(1.28 - 0.28 * p).toFixed(3)})`);
-    } else if (kind === 'squeeze') {
-      outImg.style.transform = `scaleX(${Math.max(0.02, 1 - p).toFixed(3)})`;
-      outTransforms.push(`scaleX(${Math.max(0.02, p).toFixed(3)})`);
-    } else if (kind === 'blur') {
-      const bl = Math.sin(p * Math.PI) * 12;
-      outImg.style.opacity = (1 - p).toFixed(2);
-      outImg.style.filter = `blur(${bl.toFixed(1)}px)`;
-      outFilters.push(`blur(${bl.toFixed(1)}px)`);
-      outOpacity = p;
-    } else if (kind === 'pixel') {
-      outImg.style.opacity = (1 - p).toFixed(2);
-      outOpacity = p;
-      const bl = Math.sin(p * Math.PI) * 6;
-      outFilters.push(`blur(${bl.toFixed(1)}px)`, 'contrast(1.35)');
-    } else {
-      // Cross fade / dissolve
-      outImg.style.opacity = (1 - p).toFixed(2);
-      outOpacity = p;
-    }
-
-    return { filters: outFilters, transforms: outTransforms, opacity: outOpacity, clipPath: outClipPath };
+  function applyLivePreview(ph, activeClip, activeIdx, localSec, dur) {
+    const res = computeClipEffectStyle(ph, activeClip, localSec, dur, true);
+    return { filters: res.filters, transforms: res.transforms, opacity: null, clipPath: '' };
   }
 
   function bindEvents() {
@@ -690,6 +594,7 @@
     applyEffectAll,
     previewTransitionSeam,
     captureOutgoing,
+    computeClipEffectStyle,
     applyLivePreview,
     renderTransitionsBin,
     renderEffectsBin,

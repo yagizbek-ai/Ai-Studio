@@ -11,30 +11,17 @@
     activeVidClipId: '',
     activeVidUrl: '',
     internalSeek: false,
-    preloadedUrl: '',
-    preloaderEl: null,
     scrubbing: false,
     undoStack: [],
     redoStack: [],
   };
 
-  function preloadNextClip(currentIdx) {
-    const pro = P();
-    if (!pro) return;
-    const nextClip = (pro.state.tlClips || [])[currentIdx + 1];
-    if (!nextClip || !nextClip.video_url || nextClip.video_url === cState.activeVidUrl) return;
-    if (cState.preloadedUrl === nextClip.video_url) return;
-    if (!cState.preloaderEl) {
-      const v = document.createElement('video');
-      v.preload = 'auto';
-      v.muted = true;
-      v.style.display = 'none';
-      document.body.appendChild(v);
-      cState.preloaderEl = v;
-    }
-    cState.preloadedUrl = nextClip.video_url;
-    cState.preloaderEl.src = nextClip.video_url;
-    try { cState.preloaderEl.load(); } catch {}
+  function COMP() {
+    return window.StudioTimelineCompositor || null;
+  }
+
+  function OV() {
+    return window.StudioTimelineOverlays || null;
   }
 
   function S() {
@@ -84,6 +71,7 @@
     if (!pro) return null;
     return JSON.stringify({
       tlClips: pro.state.tlClips || [],
+      tlOverlays: pro.state.tlOverlays || [],
       tlAudioTracks: pro.state.tlAudioTracks || [],
       tlCaptions: pro.state.tlCaptions || [],
     });
@@ -97,6 +85,9 @@
     if (cState.undoStack.length > 40) cState.undoStack.shift();
     cState.redoStack = [];
     syncToolbarButtons();
+    if (window.StudioBus && typeof window.StudioBus.emit === 'function') {
+      window.StudioBus.emit('timeline:changed', { reason: 'undo_push' });
+    }
   }
 
   function restoreSnapshot(snap) {
@@ -105,10 +96,13 @@
     try {
       const parsed = JSON.parse(snap);
       pro.state.tlClips = Array.isArray(parsed.tlClips) ? parsed.tlClips : [];
+      pro.state.tlOverlays = Array.isArray(parsed.tlOverlays) ? parsed.tlOverlays : [];
       pro.state.tlAudioTracks = Array.isArray(parsed.tlAudioTracks) ? parsed.tlAudioTracks : [];
       pro.state.tlCaptions = Array.isArray(parsed.tlCaptions) ? parsed.tlCaptions : [];
+      if (OV()) OV().prune();
       pro.renderBoard();
       pro.renderAudio();
+      if (OV()) OV().sync(cState.playhead, cState.playing, true);
       if (I()) I().render();
     } catch {}
     syncToolbarButtons();
@@ -157,6 +151,7 @@
   function setZoom(val) {
     cState.zoomPx = Math.max(20, Math.min(120, Math.round(Number(val) || 42)));
     if ($('tl-zoom-slider')) $('tl-zoom-slider').value = String(cState.zoomPx);
+    if ($('tl-zoom-val')) $('tl-zoom-val').textContent = `${Math.round((cState.zoomPx / 42) * 100)}%`;
     decorateBoardCards();
   }
 
@@ -195,90 +190,14 @@
 
   function seekVideoToPlayhead(forceSeek) {
     const pro = P();
-    const pv = $('tl-preview-video');
-    const imgEl = $('tl-preview-image');
-    if (!pro || !pv) return;
+    if (!pro) return;
     const hit = resolveClipAt(cState.playhead);
-    if (!hit) {
-      if (imgEl) imgEl.classList.add('hidden');
-      if (A()) A().sync(cState.playhead, cState.playing, Boolean(forceSeek));
-      if (I()) I().applyLivePreview(cState.playhead);
-      return;
+    cState.activeVidClipId = hit ? hit.clip.id : '';
+    cState.activeVidUrl = hit && hit.clip.media_type !== 'image' ? (hit.clip.video_url || '') : '';
+    if (COMP()) {
+      COMP().sync(cState.playhead, cState.playing, Boolean(forceSeek));
     }
-
-    // Capture outgoing clip frame before crossing seam so live transition preview works across Video ↔ Photo
-    if (cState.activeVidClipId && cState.activeVidClipId !== hit.clip.id && window.StudioTimelineEffects) {
-      const prevClip = (pro.state.tlClips || []).find((c) => c.id === cState.activeVidClipId);
-      if (prevClip) window.StudioTimelineEffects.captureOutgoing(prevClip, pv, imgEl);
-    }
-
-    // Photo Clip Mode: show #tl-preview-image, pause/hide #tl-preview-video
-    if (hit.clip.media_type === 'image') {
-      cState.activeVidClipId = hit.clip.id;
-      cState.activeVidUrl = '';
-      cState.internalSeek = true;
-      try { pv.pause(); } catch {}
-      setTimeout(() => { cState.internalSeek = false; }, 0);
-      pv.classList.add('hidden');
-      if (imgEl) {
-        const wantSrc = hit.clip.image_url || hit.clip.thumb_data_url || '';
-        if (imgEl.getAttribute('src') !== wantSrc) imgEl.src = wantSrc;
-        imgEl.classList.remove('hidden');
-      }
-      if ($('tl-stage-filename')) $('tl-stage-filename').textContent = hit.clip.filename || 'photo.png';
-      const wrap = $('tl-preview-wrap');
-      const em = $('tl-preview-empty');
-      if (wrap) { wrap.classList.remove('hidden'); wrap.classList.add('flex'); }
-      if (em) { em.classList.add('hidden'); em.classList.remove('flex'); }
-      if (A()) A().sync(cState.playhead, cState.playing, Boolean(forceSeek));
-      if (I()) I().applyLivePreview(cState.playhead);
-      return;
-    }
-
-    if (imgEl) imgEl.classList.add('hidden');
-    pv.classList.remove('hidden');
-    if (!hit.clip.video_url) {
-      if (A()) A().sync(cState.playhead, cState.playing, Boolean(forceSeek));
-      if (I()) I().applyLivePreview(cState.playhead);
-      return;
-    }
-    const spd = Math.max(0.25, Math.min(4.0, Number(hit.clip.speed) || 1));
-    const srcTime = (Number(hit.clip.start_sec) || 0) + hit.localSec * spd;
-    const sameUrl = cState.activeVidUrl === hit.clip.video_url && pv.getAttribute('src') === hit.clip.video_url;
-    const nextVol = hit.clip.muted ? 0 : Math.min(1, hit.clip.volume !== undefined ? Number(hit.clip.volume) : 1);
-
-    if (!sameUrl) {
-      cState.activeVidClipId = hit.clip.id;
-      cState.activeVidUrl = hit.clip.video_url;
-      cState.internalSeek = true;
-      pv.src = hit.clip.video_url;
-      pv.playbackRate = spd;
-      pv.volume = nextVol;
-      setTimeout(() => { cState.internalSeek = false; }, 0);
-      if ($('tl-stage-filename')) $('tl-stage-filename').textContent = hit.clip.filename || 'clip.mp4';
-      const wrap = $('tl-preview-wrap');
-      const em = $('tl-preview-empty');
-      if (wrap) { wrap.classList.remove('hidden'); wrap.classList.add('flex'); }
-      if (em) { em.classList.add('hidden'); em.classList.remove('flex'); }
-      pv.onloadedmetadata = () => {
-        try { pv.currentTime = Math.min(Math.max(0, srcTime), Math.max(0, (pv.duration || srcTime) - 0.05)); } catch {}
-        if (cState.playing) pv.play().catch(() => {});
-      };
-      preloadNextClip(hit.index);
-    } else {
-      // Seamless continuation when crossing a split boundary on the same source video!
-      cState.activeVidClipId = hit.clip.id;
-      if (Math.abs((pv.playbackRate || 1) - spd) > 0.01) pv.playbackRate = spd;
-      if (Math.abs((pv.volume || 0) - nextVol) > 0.01) pv.volume = nextVol;
-      const drift = Math.abs((pv.currentTime || 0) - srcTime);
-      if (forceSeek || drift > 0.35) {
-        try { pv.currentTime = Math.min(Math.max(0, srcTime), Math.max(0, (pv.duration || srcTime) - 0.05)); } catch {}
-      }
-      if (cState.playing && pv.paused && !pv.ended) {
-        pv.play().catch(() => {});
-      }
-      preloadNextClip(hit.index);
-    }
+    if (OV()) OV().sync(cState.playhead, cState.playing, Boolean(forceSeek));
     if (A()) A().sync(cState.playhead, cState.playing, Boolean(forceSeek));
     if (I()) I().applyLivePreview(cState.playhead);
   }
@@ -300,6 +219,18 @@
     }
   }
 
+  function syncPlayingUI(isPlaying) {
+    const tab = $('tab-timeline');
+    if (tab) tab.classList.toggle('is-playing', Boolean(isPlaying));
+    const eq = $('tl-stage-eq');
+    if (eq) eq.classList.toggle('busy', Boolean(isPlaying));
+    const btn = $('btn-tl-play');
+    if (btn) {
+      btn.textContent = isPlaying ? '❚❚' : '▶';
+      btn.classList.toggle('is-playing', Boolean(isPlaying));
+    }
+  }
+
   function stopPlayback() {
     cState.playing = false;
     if (cState.rafId) {
@@ -307,14 +238,19 @@
       cState.rafId = 0;
     }
     if (A()) A().stopAll();
-    const pv = $('tl-preview-video');
-    if (pv && !pv.paused) {
-      cState.internalSeek = true;
-      try { pv.pause(); } catch {}
-      setTimeout(() => { cState.internalSeek = false; }, 0);
+    if (OV()) OV().stopAll();
+    if (COMP()) {
+      COMP().pauseAll();
+    } else {
+      const pv = $('tl-preview-video');
+      if (pv && !pv.paused) {
+        cState.internalSeek = true;
+        try { pv.pause(); } catch {}
+        setTimeout(() => { cState.internalSeek = false; }, 0);
+      }
     }
-    const btn = $('btn-tl-play');
-    if (btn) btn.textContent = '▶';
+    syncPlayingUI(false);
+    if (COMP()) COMP().sync(cState.playhead, false, false);
   }
 
   function playbackTick(ts) {
@@ -324,7 +260,6 @@
     cState.lastFrameTs = ts;
 
     const pro = P();
-    const pv = $('tl-preview-video');
     const total = totalSeqDur();
     const clips = (pro && pro.state.tlClips) || [];
     if (!clips.length || total <= 0) {
@@ -332,49 +267,22 @@
       return;
     }
 
+    // Continuous 60fps master clock keeps A/B dual-deck transitions & split audio butter-smooth with zero stalls
+    const nextPh = cState.playhead + dt;
+    if (nextPh >= total) {
+      setPlayhead(total, false);
+      stopPlayback();
+      return;
+    }
+    cState.playhead = nextPh;
     const hit = resolveClipAt(cState.playhead);
-    if (!hit) {
-      setPlayhead(total, false);
-      stopPlayback();
-      return;
-    }
+    cState.activeVidClipId = hit ? hit.clip.id : '';
+    cState.activeVidUrl = hit && hit.clip.media_type !== 'image' ? (hit.clip.video_url || '') : '';
 
-    const spd = Math.max(0.25, Math.min(4.0, Number(hit.clip.speed) || 1));
-    const clipStart = Number(hit.clip.start_sec) || 0;
-    const clipEnd = Number(hit.clip.end_sec) || Number(hit.clip.src_duration) || (clipStart + hit.dur * spd);
-
-    // Lock playhead smoothly to actual video decoder clock when playing the active URL
-    let nextPh = cState.playhead + dt;
-    const decoderReady = pv && !pv.paused && !pv.seeking && cState.activeVidUrl === hit.clip.video_url;
-    if (decoderReady) {
-      const curSrc = pv.currentTime || 0;
-      if (curSrc >= clipEnd - 0.04 || pv.ended) {
-        // Clip reached end / split boundary -> seamlessly hand off to next clip!
-        const nextIdx = hit.index + 1;
-        if (nextIdx >= clips.length) {
-          setPlayhead(total, false);
-          stopPlayback();
-          return;
-        }
-        nextPh = hit.startAt + hit.dur + 0.005;
-        const nextClip = clips[nextIdx];
-        cState.playhead = nextPh;
-        const sameNextUrl = nextClip.video_url === hit.clip.video_url;
-        const nextSrcStart = Number(nextClip.start_sec) || 0;
-        const contiguous = sameNextUrl && Math.abs(curSrc - nextSrcStart) < 0.25;
-        seekVideoToPlayhead(!contiguous);
-      } else if (curSrc >= clipStart) {
-        nextPh = Math.max(hit.startAt, Math.min(hit.startAt + hit.dur, hit.startAt + (curSrc - clipStart) / spd));
-        cState.playhead = nextPh;
-      }
-    } else if (nextPh >= total) {
-      setPlayhead(total, false);
-      stopPlayback();
-      return;
-    } else {
-      cState.playhead = nextPh;
-      seekVideoToPlayhead(false);
-    }
+    if (COMP()) COMP().sync(cState.playhead, true, false);
+    if (OV()) OV().sync(cState.playhead, true, false);
+    if (A()) A().sync(cState.playhead, true, false);
+    if (I()) I().applyLivePreview(cState.playhead);
 
     const head = $('tl-playhead');
     if (head) head.style.left = `${Math.round(cState.playhead * cState.zoomPx)}px`;
@@ -383,8 +291,6 @@
     if (window.StudioTimelineDirect && typeof window.StudioTimelineDirect.syncPlayhead === 'function') {
       window.StudioTimelineDirect.syncPlayhead();
     }
-    if (A()) A().sync(cState.playhead, true, false);
-    if (I()) I().applyLivePreview(cState.playhead);
 
     cState.rafId = requestAnimationFrame(playbackTick);
   }
@@ -399,15 +305,8 @@
     if (cState.playhead >= total - 0.08) setPlayhead(0, true);
     cState.playing = true;
     cState.lastFrameTs = 0;
-    const btn = $('btn-tl-play');
-    if (btn) btn.textContent = '❚❚';
+    syncPlayingUI(true);
     seekVideoToPlayhead(true);
-    const hit = resolveClipAt(cState.playhead);
-    const pv = $('tl-preview-video');
-    if (hit && hit.clip.media_type !== 'image' && pv && pv.getAttribute('src')) {
-      pv.play().catch(() => {});
-    }
-    if (A()) A().sync(cState.playhead, true, true);
     cState.rafId = requestAnimationFrame(playbackTick);
   }
 
@@ -415,6 +314,12 @@
     const pro = P();
     if (!pro) return;
     const sel = I() ? I().getSelection() : { kind: null, id: '' };
+
+    // Split selected V2+ overlay first if selected
+    if (sel.kind === 'overlay' && sel.id && OV()) {
+      OV().splitOverlay(sel.id, cState.playhead);
+      return;
+    }
 
     // Split selected audio track first if playhead sits inside it
     if (sel.kind === 'audio' && sel.id) {
@@ -436,10 +341,13 @@
           id: `a_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
           start_sec: splitSrc,
           offset_sec: Number(cState.playhead.toFixed(2)),
+          fade_in: 0,
         };
         a.end_sec = splitSrc;
+        a.fade_out = 0;
         pro.state.tlAudioTracks.splice(aIdx + 1, 0, right);
         pro.renderAudio();
+        if (A()) A().sync(cState.playhead, cState.playing, true);
         if (I()) I().select('audio', right.id);
         toast(isEn() ? 'Audio split at playhead.' : 'Ses oynatma çubuğundan ikiye bölündü.', 'ok');
         return;
@@ -477,6 +385,10 @@
     if (!pro || !I()) return;
     const sel = I().getSelection();
     if (!sel.kind || !sel.id) return;
+    if (sel.kind === 'overlay' && OV()) {
+      OV().duplicateOverlay(sel.id);
+      return;
+    }
     if (sel.kind === 'clip') {
       const idx = pro.state.tlClips.findIndex((c) => c.id === sel.id);
       if (idx < 0) return;
@@ -516,6 +428,10 @@
     if (!pro || !I()) return;
     const sel = I().getSelection();
     let clipIdx = -1;
+    if (sel.kind === 'overlay' && OV()) {
+      OV().duplicateOverlay(sel.id);
+      return;
+    }
     if (sel.kind === 'clip') {
       clipIdx = pro.state.tlClips.findIndex((c) => c.id === sel.id);
     }
@@ -599,6 +515,9 @@
       toast(isEn() ? 'Clip deleted.' : 'Klip silindi.', 'info');
       return true;
     }
+    if (kind === 'overlay' && OV()) {
+      return OV().deleteOverlay(key);
+    }
     if (kind === 'audio') {
       const idx = (pro.state.tlAudioTracks || []).findIndex((a) => a.id === key);
       if (idx < 0) return false;
@@ -679,6 +598,10 @@
       return;
     }
     const ph = cState.playhead;
+    if (sel.kind === 'overlay' && OV()) {
+      OV().duplicateOverlay(sel.id);
+      return;
+    }
     if (sel.kind === 'clip') {
       const clips = pro.state.tlClips || [];
       const idx = clips.findIndex((c) => c.id === sel.id);
@@ -947,6 +870,9 @@
     if (window.StudioTimelineDirect && typeof window.StudioTimelineDirect.render === 'function') {
       window.StudioTimelineDirect.render();
     }
+    if (COMP() && !COMP().isStandalone()) {
+      COMP().sync(cState.playhead, cState.playing, false);
+    }
     syncSelectionHighlight();
   }
 
@@ -984,6 +910,7 @@
     if (window.StudioTimelineDirect && typeof window.StudioTimelineDirect.render === 'function') {
       window.StudioTimelineDirect.render();
     }
+    if (A()) A().sync(cState.playhead, cState.playing, false);
     syncSelectionHighlight();
   }
 
@@ -997,6 +924,24 @@
     on('btn-tl-play', 'click', togglePlay);
     on('btn-tl-reset-head', 'click', () => { stopPlayback(); setPlayhead(0, true); });
     on('btn-tl-split', 'click', splitAtPlayhead);
+    on('btn-tl-add-overlay', 'click', async () => {
+      const pro = P();
+      const ctx = S();
+      const b = ctx && ctx.state ? ctx.state.api : null;
+      if (!pro || !OV()) return;
+      const sel = I() ? I().getSelection() : { kind: null, id: '' };
+      if (sel.kind === 'clip' && sel.id) {
+        OV().promoteClipToOverlay(sel.id);
+        return;
+      }
+      if (pro.state.tlBinTab === 'videos' && b && typeof b.upload_video === 'function') {
+        const res = await b.upload_video();
+        if (res && res.ok) OV().addOverlay(res, 'video');
+      } else if (b && typeof b.upload_image === 'function') {
+        const res = await b.upload_image();
+        if (res && res.ok) OV().addOverlay(res, 'image');
+      }
+    });
     on('btn-tl-dup', 'click', duplicateSelected);
     on('btn-tl-extract-audio', 'click', extractAudioFromSelectedClip);
     on('btn-tl-del-selected', 'click', deleteSelected);
@@ -1004,6 +949,19 @@
     on('btn-tl-zoom-out', 'click', () => setZoom(cState.zoomPx - 12));
     on('btn-tl-zoom-in', 'click', () => setZoom(cState.zoomPx + 12));
     on('tl-zoom-slider', 'input', (ev) => setZoom(ev.target.value));
+
+    on('btn-tl-empty-add-vid', 'click', () => {
+      const b = $('btn-tl-add-current');
+      if (b) b.click();
+    });
+    on('btn-tl-empty-add-photo', 'click', () => {
+      const b = $('btn-tl-add-photo-upload');
+      if (b) b.click();
+    });
+    on('btn-tl-empty-upload', 'click', () => {
+      const b = $('btn-tl-add-upload');
+      if (b) b.click();
+    });
 
     const rulerWrap = $('tl-ruler-wrap');
     if (rulerWrap) {
@@ -1026,10 +984,11 @@
       rulerWrap.addEventListener('pointercancel', () => { cState.scrubbing = false; });
     }
 
-    // Keep native <video> Play/Pause controls synced with Timeline & separated A-TRACK audio
+    // Keep native <video> Play/Pause controls synced ONLY in standalone video preview mode
     const pv = $('tl-preview-video');
     if (pv) {
       pv.addEventListener('play', () => {
+        if (COMP() && COMP().isStandalone()) return;
         if (cState.internalSeek || cState.playing) return;
         const total = totalSeqDur();
         if (!total) return;
@@ -1040,8 +999,16 @@
         cState.rafId = requestAnimationFrame(playbackTick);
       });
       pv.addEventListener('pause', () => {
+        if (COMP() && COMP().isStandalone()) return;
         if (cState.internalSeek || !cState.playing || pv.ended) return;
         stopPlayback();
+      });
+    }
+    if (window.StudioBus && typeof window.StudioBus.on === 'function') {
+      window.StudioBus.on('tab:changed', (payload) => {
+        if (payload && payload.tab !== 'timeline' && cState.playing) {
+          stopPlayback();
+        }
       });
     }
   }

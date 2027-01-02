@@ -124,9 +124,11 @@ def _extract_character_frame_from_video(video_path: Path) -> bytes:
     CHARACTERS_DIR.mkdir(parents=True, exist_ok=True)
     tmp_jpg = CHARACTERS_DIR / f"_tmp_{uuid.uuid4().hex[:8]}.jpg"
     flags = int(getattr(subprocess, "CREATE_NO_WINDOW", 0)) if sys.platform == "win32" else 0
+    from process_manager import run_managed
+
     try:
         ffmpeg_exe = _get_ffmpeg_exe()
-        proc = subprocess.run(
+        proc = run_managed(
             [
                 ffmpeg_exe,
                 "-y",
@@ -140,10 +142,13 @@ def _extract_character_frame_from_video(video_path: Path) -> bytes:
                 "2",
                 str(tmp_jpg),
             ],
+            category="video",
+            label="char_frame",
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=30,
             creationflags=flags,
+            temp_paths=[tmp_jpg],
         )
         if proc.returncode == 0 and tmp_jpg.is_file() and tmp_jpg.stat().st_size > 256:
             return tmp_jpg.read_bytes()

@@ -326,17 +326,19 @@ def remove_background(
     notice = ""
 
     if prefer_ai:
+        from hf_registry import get_space_host
+
         if hf_token:
             space_order = (
-                ("https://briaai-bria-rmbg-2-0.hf.space", "/image", "bria20"),
-                ("https://briaai-bria-rmbg-1-4.hf.space", "/run", "bria14"),
-                ("https://not-lain-background-removal.hf.space", "/png", "notlain"),
+                (get_space_host("rmbg_20"), "/image", "bria20"),
+                (get_space_host("rmbg_14"), "/run", "bria14"),
+                (get_space_host("rmbg_notlain"), "/png", "notlain"),
             )
         else:
             # BRIA 1.4 runs on CPU without ZeroGPU quota exhaustion.
             space_order = (
-                ("https://briaai-bria-rmbg-1-4.hf.space", "/run", "bria14"),
-                ("https://not-lain-background-removal.hf.space", "/png", "notlain"),
+                (get_space_host("rmbg_14"), "/run", "bria14"),
+                (get_space_host("rmbg_notlain"), "/png", "notlain"),
             )
         for space_url, endpoint, kind in space_order:
             try:
@@ -502,9 +504,11 @@ def upscale_image(
     notice = ""
 
     if req_mode == "ai":
+        from hf_registry import get_space_host
+
         v = vault or Vault()
         hf_token = v.get_raw_key("huggingface")
-        space_url = "https://finegrain-finegrain-image-enhancer.hf.space"
+        space_url = get_space_host("finegrain_enhancer")
         try:
             fobj = _gradio_upload_bytes(space_url, raw_bytes, src.name, "image/png", hf_token)
             outputs = _gradio_call_sse(

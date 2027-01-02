@@ -97,26 +97,34 @@ class Studio01Tests(unittest.TestCase):
         return out_path
 
     def test_py_compile_all(self) -> None:
-        modules = [
+        core_modules = {
             "audio_engine.py",
             "audio_studio.py",
             "characters.py",
             "generators.py",
+            "hf_registry.py",
             "main.py",
             "media_server.py",
             "photo_tools.py",
+            "process_manager.py",
             "projects_store.py",
             "timeline_fx.py",
             "timeline_studio.py",
+            "timeline_subtitles.py",
             "usage_tracker.py",
             "vault.py",
             "video_generators.py",
             "video_tools.py",
             "youtube_session.py",
             "youtube_studio.py",
-        ]
-        for m in modules:
-            py_compile.compile(str(ROOT / m), doraise=True)
+        }
+        py_files = set(ROOT.glob("*.py"))
+        py_files |= set((ROOT / "api_bridge").glob("*.py"))
+        py_files |= set((ROOT / "scripts").glob("*.py"))
+        names = {p.name for p in py_files}
+        self.assertTrue(core_modules.issubset(names), f"Missing core modules: {core_modules - names}")
+        for py_path in sorted(py_files):
+            py_compile.compile(str(py_path), doraise=True)
 
     def test_usage_tracker_roundtrip(self) -> None:
         usage_tracker.record_usage("cloudflare", "cloudflare_flux", "generate")
@@ -838,6 +846,56 @@ class Studio01Tests(unittest.TestCase):
             video_generators._parse_gradio_sse_video(fake_sse, "https://lightricks-ltx-2-5.hf.space")
         self.assertEqual(rctx.exception.code, "HF_ZEROGPU_LIMIT")
 
+        # Unauthenticated ZeroGPU token prompt -> HF_TOKEN_REQUIRED; authenticated -> HF_ZEROGPU_LIMIT
+        token_sse = MagicMock()
+        token_sse.request.headers = {}
+        token_sse.iter_lines.return_value = [
+            "event: error",
+            'data: {"error": "You have exceeded your ZeroGPU runs limit. Authenticate with a Hugging Face token for more quota - https://huggingface.co/settings/tokens", "title": "ZeroGPU quota exceeded"}',
+        ]
+        with self.assertRaises(generators.RateLimitError) as tctx:
+            video_generators._parse_gradio_sse_video(token_sse, "https://lightricks-ltx-2-5.hf.space")
+        self.assertEqual(tctx.exception.code, "HF_TOKEN_REQUIRED")
+
+        auth_sse = MagicMock()
+        auth_sse.request.headers = {"Authorization": "Bearer hf_test_token"}
+        auth_sse.iter_lines.return_value = [
+            "event: error",
+            'data: {"error": "You have exceeded your ZeroGPU runs limit. Authenticate with a Hugging Face token for more quota - https://huggingface.co/settings/tokens", "title": "ZeroGPU quota exceeded"}',
+        ]
+        with self.assertRaises(generators.RateLimitError) as actx:
+            video_generators._parse_gradio_sse_video(auth_sse, "https://lightricks-ltx-2-5.hf.space")
+        self.assertEqual(actx.exception.code, "HF_ZEROGPU_LIMIT")
+
+        # _hf_headers includes both Authorization and X-HF-Authorization for ZeroGPU quota attribution
+        store["huggingface"] = "hf_demo_123"
+        hf_hdrs = video_generators._hf_headers(fv)  # type: ignore[arg-type]
+        self.assertEqual(hf_hdrs.get("Authorization"), "Bearer hf_demo_123")
+        self.assertEqual(hf_hdrs.get("X-HF-Authorization"), "Bearer hf_demo_123")
+
+        # LTX-2.5 dimensions must be >= 512 for all aspect ratios
+        captured_dims: dict[str, tuple[int, int]] = {}
+        for ar in ("16:9", "9:16", "1:1"):
+            def _capture_call(_host, _ep, data, _hdrs, _lbl, _parse, timeout=240, _ar=ar):
+                captured_dims[_ar] = (int(data[2]), int(data[3]))  # (height, width)
+                return b"ftypmp4"
+            with patch("video_providers._run_gradio_video_call", side_effect=_capture_call):
+                video_providers.call_hf_ltx25_free(
+                    "ocean waves",
+                    ar,
+                    3,
+                    {},
+                    lambda *_a, **_kw: {},
+                    lambda b, **_kw: (b, "image/jpeg"),
+                    lambda *_a, **_kw: "",
+                )
+        self.assertEqual(captured_dims["16:9"], (512, 896))
+        self.assertEqual(captured_dims["9:16"], (896, 512))
+        self.assertEqual(captured_dims["1:1"], (640, 640))
+        for _ar, (h, w) in captured_dims.items():
+            self.assertGreaterEqual(h, 512)
+            self.assertGreaterEqual(w, 512)
+
     def test_timeline_photo_clips_custom_sizing_and_extracted_audio(self) -> None:
         img = self._make_sample_image("_unittest_tl_photo.png", bg=(18, 42, 72), fg=(56, 189, 248))
         vid_silent = self._make_sample_video("_unittest_tl_silent.mp4", bg=(60, 28, 28), duration=2)
@@ -988,24 +1046,206 @@ class Studio01Tests(unittest.TestCase):
         self.assertEqual((info["width"], info["height"]), (1280, 720))
         self.assertGreater(info["duration"], 2.0)
 
+    def test_timeline_v2_photo_and_video_overlays(self) -> None:
+        from PIL import Image, ImageDraw
+
+        base_vid = self._make_sample_video("_unittest_ov_base.mp4", bg=(20, 26, 36), duration=3)
+        pip_silent = self._make_sample_video("_unittest_ov_pip_s.mp4", bg=(88, 36, 18), duration=2)
+        mus = audio_studio.generate_music(engine_id="local_music", ambient_id="lofi_pulse", duration=3)
+        self.assertTrue(mus["ok"], mus)
+        mus_p = Path(mus["abs_path"])
+        self._created_files.append(mus_p)
+
+        pip_av = video_generators.VIDEOS_DIR / "_unittest_ov_pip_av.mp4"
+        video_generators.VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+        self._created_files.append(pip_av)
+        audio_engine.mix_audio_into_video(pip_silent, pip_av, music_path=mus_p)
+
+        # Transparent RGBA PNG badge overlay inside outputs/images/
+        img_dir = generators.IMAGES_DIR
+        img_dir.mkdir(parents=True, exist_ok=True)
+        rgba_p = img_dir / "_unittest_ov_logo.png"
+        self._created_files.append(rgba_p)
+        im = Image.new("RGBA", (240, 120), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im)
+        dr.rounded_rectangle((10, 10, 230, 110), radius=20, fill=(56, 189, 248, 210))
+        im.save(rgba_p, format="PNG")
+
+        res = timeline_studio.render_timeline(
+            clips=[{"video_path": str(base_vid), "start_sec": 0, "end_sec": 3.0, "volume": 0.0, "muted": True}],
+            overlays=[
+                {
+                    "media_type": "image",
+                    "video_path": str(rgba_p),
+                    "offset_sec": 0.3,
+                    "start_sec": 0,
+                    "end_sec": 2.2,
+                    "x_pct": 22,
+                    "y_pct": 24,
+                    "width_pct": 28,
+                    "opacity": 90,
+                    "fade_in": 0.25,
+                    "fade_out": 0.25,
+                },
+                {
+                    "media_type": "video",
+                    "video_path": str(pip_av),
+                    "offset_sec": 0.5,
+                    "start_sec": 0.0,
+                    "end_sec": 2.0,
+                    "x_pct": 76,
+                    "y_pct": 72,
+                    "width_pct": 34,
+                    "volume": 0.9,
+                    "muted": False,
+                    "filter_preset": "warm",
+                    "fade_in": 0.2,
+                    "fade_out": 0.2,
+                },
+            ],
+            aspect_ratio="16:9",
+            resolution="720p",
+            title="unittest_v2_overlays",
+        )
+        self.assertTrue(res["ok"], res)
+        out_p = Path(res["abs_path"])
+        self._created_files.append(out_p)
+        self.assertEqual(res["overlay_count"], 2)
+        info = audio_engine.probe_media_info(out_p)
+        self.assertEqual((info["width"], info["height"]), (1280, 720))
+        self.assertTrue(info["has_audio"])
+        self.assertGreater(info["duration"], 2.5)
+
+    def test_hf_quota_and_audio_providers(self) -> None:
+        from unittest.mock import MagicMock, patch
+        import hf_audio_providers
+        import hf_quota
+
+        store: dict[str, str] = {}
+
+        class FakeVault:
+            def get_raw_key(self, provider: str) -> str | None:
+                return store.get(provider)
+
+        fv = FakeVault()
+        hf_quota.invalidate_hf_quota_cache()
+        unconf = hf_quota.get_hf_quota(fv)  # type: ignore[arg-type]
+        self.assertTrue(unconf["ok"])
+        self.assertFalse(unconf["configured"])
+
+        store["huggingface"] = "hf_test_live_token_123"
+        r_who = MagicMock(status_code=200)
+        r_who.json.return_value = {"name": "Berk81", "isPro": False}
+        r_q = MagicMock(status_code=200)
+        r_q.json.return_value = {
+            "base": 300,
+            "current": 269.8,
+            "resetsAt": "2027-01-03T11:57:39.432Z",
+            "overquotaUsed": 0,
+            "runs": {"used": 1, "limit": 8, "remaining": 7, "resetsAt": "2027-01-03T11:57:54.432Z"},
+        }
+        with patch("hf_quota.requests.get", side_effect=[r_who, r_q]):
+            live_q = hf_quota.get_hf_quota(fv, force=True)  # type: ignore[arg-type]
+        self.assertTrue(live_q["configured"])
+        self.assertEqual(live_q["username"], "Berk81")
+        self.assertFalse(live_q["is_pro"])
+        self.assertEqual(live_q["base_sec"], 300.0)
+        self.assertEqual(live_q["current_sec"], 269.8)
+        self.assertEqual(live_q["runs_remaining"], 7)
+        self.assertEqual(live_q["runs_limit"], 8)
+        hf_quota.invalidate_hf_quota_cache()
+
+        # audio_studio headers & new engine catalog
+        hdrs = audio_studio._hf_headers(fv)  # type: ignore[arg-type]
+        self.assertEqual(hdrs.get("Authorization"), "Bearer hf_test_live_token_123")
+        self.assertEqual(hdrs.get("X-HF-Authorization"), "Bearer hf_test_live_token_123")
+
+        catalog = audio_studio.get_audio_engines(fv)  # type: ignore[arg-type]
+        tts_ids = {e["id"] for e in catalog["tts"]}
+        music_ids = {e["id"] for e in catalog["music"]}
+        self.assertIn("hf_chatterbox_multi", tts_ids)
+        self.assertIn("hf_qwen3_tts", tts_ids)
+        self.assertIn("hf_acemusic_flash", music_ids)
+        self.assertIn("tr", {x["id"] for x in catalog["chatterbox_langs"]})
+        self.assertEqual(len(catalog["qwen3_voices"]), 9)
+
+        # Verify exact Gradio param schemas for all 3 new Spaces
+        calls: list[tuple[str, str, int]] = []
+
+        def _fake_call(space: str, ep: str, data: list, _hdrs: dict, timeout: int = 150) -> list:
+            calls.append((space, ep, len(data)))
+            return [{"url": "https://example.invalid/out.wav"}]
+
+        dl_ok = MagicMock(status_code=200, content=b"RIFF" + b"0" * 512)
+        with patch("hf_audio_providers.requests.get", return_value=dl_ok):
+            hf_audio_providers.call_hf_chatterbox_multilingual(
+                "Merhaba dünya", "tr", hdrs, _fake_call, lambda *_a: {"path": "/tmp/a.wav"}, audio_studio._extract_gradio_file_url
+            )
+            hf_audio_providers.call_hf_qwen3_tts(
+                "Hello studio", "Ryan", hdrs, _fake_call, lambda *_a: {"path": "/tmp/a.wav"}, audio_studio._extract_gradio_file_url, style_instruction="warm"
+            )
+            hf_audio_providers.call_hf_qwen3_tts(
+                "Clone test", "Ryan", hdrs, _fake_call, lambda *_a: {"path": "/tmp/a.wav"}, audio_studio._extract_gradio_file_url, ref_audio_path=Path("dummy.wav")
+            )
+            hf_audio_providers.call_hf_acemusic_flash(
+                "cinematic synth", 30, hdrs, _fake_call, audio_studio._extract_gradio_file_url, lyrics=""
+            )
+        self.assertEqual(calls[0], (hf_audio_providers.CHATTERBOX_MULTI_SPACE, "generate_tts_audio", 7))
+        self.assertEqual(calls[1], (hf_audio_providers.QWEN3_TTS_SPACE, "generate_custom_voice", 5))
+        self.assertEqual(calls[2], (hf_audio_providers.QWEN3_TTS_SPACE, "generate_voice_clone", 6))
+        self.assertEqual(calls[3], (hf_audio_providers.ACEMUSIC_FLASH_SPACE, "compose", 6))
+
     def test_ui_contracts_and_i18n(self) -> None:
         html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+        i18n_js = (ROOT / "ui" / "i18n.js").read_text(encoding="utf-8")
+        err_js = (ROOT / "ui" / "errors.js").read_text(encoding="utf-8")
+        bus_js = (ROOT / "ui" / "studio_bus.js").read_text(encoding="utf-8")
         pro_js = (ROOT / "ui" / "pro_studio.js").read_text(encoding="utf-8")
         audio_js = (ROOT / "ui" / "audio_studio.js").read_text(encoding="utf-8")
         cf_js = (ROOT / "ui" / "cf_wizard.js").read_text(encoding="utf-8")
+        hfq_js = (ROOT / "ui" / "hf_quota_ui.js").read_text(encoding="utf-8")
+        nudge_js = (ROOT / "ui" / "account_nudge.js").read_text(encoding="utf-8")
         yt_js = (ROOT / "ui" / "youtube_scenes.js").read_text(encoding="utf-8")
         insp_js = (ROOT / "ui" / "timeline_inspector.js").read_text(encoding="utf-8")
+        tcap_js = (ROOT / "ui" / "timeline_captions.js").read_text(encoding="utf-8")
         cap_js = (ROOT / "ui" / "timeline_capcut.js").read_text(encoding="utf-8")
         lay_js = (ROOT / "ui" / "timeline_layout.js").read_text(encoding="utf-8")
         dir_js = (ROOT / "ui" / "timeline_direct.js").read_text(encoding="utf-8")
         amix_js = (ROOT / "ui" / "timeline_audio_mix.js").read_text(encoding="utf-8")
         tph_js = (ROOT / "ui" / "timeline_photos.js").read_text(encoding="utf-8")
         tfx_js = (ROOT / "ui" / "timeline_effects.js").read_text(encoding="utf-8")
+        tov_js = (ROOT / "ui" / "timeline_overlays.js").read_text(encoding="utf-8")
+        tcmp_js = (ROOT / "ui" / "timeline_compositor.js").read_text(encoding="utf-8")
         sc_js = (ROOT / "ui" / "timeline_shortcuts.js").read_text(encoding="utf-8")
 
-        # 0. Welcome v2, quality disclaimer, removed 3D/Game tabs, and modular layout/direct/shortcuts/photo IDs
+        # 0. Welcome v2, quality disclaimer, offline Tailwind CSS, modular core scripts, removed 3D/Game tabs
         self.assertIn("studio01_welcome_dismissed_v2", html)
         self.assertIn("notice.qualityDesc", html)
+        self.assertNotIn("cdn.tailwindcss.com", html)
+        self.assertIn('href="tailwind.min.css"', html)
+        for core_src in ('src="i18n.js"', 'src="errors.js"', 'src="studio_bus.js"', 'src="account_nudge.js"', 'src="timeline_captions.js"'):
+            self.assertIn(core_src, html)
+        for css_link in (
+            'href="theme_tokens.css"',
+            'href="theme_typography.css"',
+            'href="theme_components.css"',
+        ):
+            self.assertIn(css_link, html)
+        self.assertIn("Inter:wght@", html)
+        self.assertIn("Plus+Jakarta+Sans:wght@", html)
+        for css_name in (
+            "tailwind.min.css",
+            "theme_tokens.css",
+            "theme_typography.css",
+            "theme_components.css",
+            "timeline_capcut.css",
+            "timeline_layout.css",
+            "timeline_studio_ui.css",
+        ):
+            css_path = ROOT / "ui" / css_name
+            self.assertTrue(css_path.exists(), f"Missing stylesheet: {css_name}")
+            css_clean = re.sub(r"/\*.*?\*/", "", css_path.read_text(encoding="utf-8"), flags=re.S)
+            self.assertEqual(css_clean.count("{"), css_clean.count("}"), f"Unbalanced {{}} in {css_name}")
         for removed in ('id="tab-3d"', 'id="tab-game"', 'data-tab="3d"', 'data-tab="game"'):
             self.assertNotIn(removed, html)
         for required_id in (
@@ -1019,16 +1259,40 @@ class Studio01Tests(unittest.TestCase):
             'id="tl-direct-audio"',
             'id="btn-tl-shortcuts"',
             'id="tl-shortcuts-modal"',
+            'id="tl-direct-v2"',
+            'id="tl-overlay-stage"',
+            'id="btn-tl-add-overlay"',
+            'id="btn-tl-auto-caption"',
+            'id="btn-tl-auto-caption-acc"',
+            'id="tl-autocaption-modal"',
+            'id="btn-tl-ac-run"',
+            'id="tl-deck-0"',
+            'id="tl-deck-1"',
+            'id="tl-preview-video-b"',
             'id="tl-preview-image"',
             'id="btn-tl-bin-photos"',
             'id="tl-photo-bin-body"',
             'id="tl-photo-bin"',
+            'id="header-hf-pill"',
+            'id="hf-free-banner"',
+            'id="usage-hf-block"',
+            'id="hf-free-settings-card"',
+            'id="btn-hf-quota-refresh"',
+            'id="audio-music-lyrics"',
+            'id="welcome-hf-card"',
+            'id="free-setup-hub"',
+            'id="hf-wizard-modal"',
+            'id="photo-cf-nudge-card"',
+            'id="video-hf-nudge-card"',
+            'id="btn-hf-wiz-connect"',
+            'id="btn-hub-cf"',
+            'id="btn-hub-hf"',
         ):
             self.assertIn(required_id, html)
 
-        # 1. TR / EN i18n parity
-        m_tr = re.search(r"tr:\s*\{(.*?)\n\s*\},\s*\n\s*en:\s*\{", html, re.S)
-        m_en = re.search(r"en:\s*\{(.*?)\n\s*\},\s*\n\s*\};", html, re.S)
+        # 1. TR / EN i18n parity (loaded from ui/i18n.js)
+        m_tr = re.search(r"tr:\s*\{(.*?)\n\s*\},\s*\n\s*en:\s*\{", i18n_js, re.S)
+        m_en = re.search(r"en:\s*\{(.*?)\n\s*\},\s*\n\s*\};", i18n_js, re.S)
         self.assertIsNotNone(m_tr)
         self.assertIsNotNone(m_en)
         key_re = re.compile(r"^\s*'([^']+)':", re.M)
@@ -1041,15 +1305,29 @@ class Studio01Tests(unittest.TestCase):
         api_methods = {n for n in dir(app_main.StudioAPI) if not n.startswith("_")}
         called_index = set(re.findall(r"state\.api\.([a-zA-Z0-9_]+)\s*\(", html))
         all_called = set(called_index)
-        for src in (pro_js, audio_js, cf_js, yt_js, insp_js, cap_js, lay_js, dir_js, amix_js, tph_js, tfx_js, sc_js):
+        for src in (i18n_js, err_js, bus_js, pro_js, audio_js, cf_js, hfq_js, nudge_js, yt_js, insp_js, tcap_js, cap_js, lay_js, dir_js, amix_js, tph_js, tfx_js, tov_js, tcmp_js, sc_js):
             all_called |= set(re.findall(r"bridge\.([a-zA-Z0-9_]+)\s*\(", src))
         missing_api = all_called - api_methods
         self.assertEqual(missing_api, set(), f"Missing StudioAPI methods: {missing_api}")
 
+        # 2b. All provider keyUrl links are HTTPS and allowlisted in main._SAFE_EXTERNAL_HOSTS
+        from urllib.parse import urlparse
+
+        key_urls = re.findall(r"keyUrl:\s*'([^']+)'", i18n_js)
+        self.assertGreaterEqual(len(key_urls), 6)
+        for ku in key_urls:
+            parsed = urlparse(ku)
+            self.assertEqual(parsed.scheme, "https", f"Non-HTTPS keyUrl: {ku}")
+            self.assertIn(
+                (parsed.hostname or "").lower(),
+                app_main._SAFE_EXTERNAL_HOSTS,
+                f"keyUrl host not allowlisted in _SAFE_EXTERNAL_HOSTS: {ku}",
+            )
+
         # 3. All static $('id') referenced in HTML and JS files exist in DOM
         dom_ids = set(re.findall(r'\bid="([^"]+)"', html))
         ref_ids = set(re.findall(r"\$\('([^']+)'\)", html))
-        for src in (pro_js, audio_js, cf_js, yt_js, insp_js, cap_js, lay_js, dir_js, amix_js, tph_js, tfx_js, sc_js):
+        for src in (i18n_js, err_js, bus_js, pro_js, audio_js, cf_js, hfq_js, nudge_js, yt_js, insp_js, tcap_js, cap_js, lay_js, dir_js, amix_js, tph_js, tfx_js, tov_js, tcmp_js, sc_js):
             ref_ids |= set(re.findall(r"\$\('([^']+)'\)", src))
         missing_ids = ref_ids - dom_ids
         self.assertEqual(missing_ids, set(), f"Missing DOM IDs: {missing_ids}")
@@ -1103,22 +1381,353 @@ class Studio01Tests(unittest.TestCase):
             return "".join(out)
 
         for fname, src in (
+            ("i18n.js", i18n_js),
+            ("errors.js", err_js),
+            ("studio_bus.js", bus_js),
             ("pro_studio.js", pro_js),
             ("audio_studio.js", audio_js),
             ("cf_wizard.js", cf_js),
+            ("hf_quota_ui.js", hfq_js),
+            ("account_nudge.js", nudge_js),
             ("youtube_scenes.js", yt_js),
             ("timeline_inspector.js", insp_js),
+            ("timeline_captions.js", tcap_js),
             ("timeline_capcut.js", cap_js),
             ("timeline_layout.js", lay_js),
             ("timeline_direct.js", dir_js),
             ("timeline_audio_mix.js", amix_js),
             ("timeline_photos.js", tph_js),
             ("timeline_effects.js", tfx_js),
+            ("timeline_overlays.js", tov_js),
+            ("timeline_compositor.js", tcmp_js),
             ("timeline_shortcuts.js", sc_js),
         ):
             stripped = _strip_js(src)
             self.assertEqual(stripped.count("{"), stripped.count("}"), f"Unbalanced {{}} in {fname}")
             self.assertEqual(stripped.count("("), stripped.count(")"), f"Unbalanced () in {fname}")
+
+    def test_process_manager_run_and_cancel(self) -> None:
+        import sys
+        import threading
+        import time
+        from process_manager import JobCancelledError, ProcessManager
+
+        pm = ProcessManager()
+        res_ok = pm.run(
+            [sys.executable, "-c", "print('hello_pm')"],
+            category="unit",
+            label="echo_test",
+            stdout=-1,
+            stderr=-1,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(res_ok.returncode, 0)
+        self.assertIn("hello_pm", res_ok.stdout)
+        self.assertEqual(pm.list_active(), [])
+
+        err_box: list[BaseException] = []
+
+        def _worker() -> None:
+            try:
+                pm.run(
+                    [sys.executable, "-c", "import time; time.sleep(30)"],
+                    category="timeline",
+                    label="slow_sleep",
+                    job_id="unit_cancel_job",
+                    timeout=35,
+                )
+            except BaseException as exc:
+                err_box.append(exc)
+
+        th = threading.Thread(target=_worker, daemon=True)
+        th.start()
+        deadline = time.monotonic() + 3.0
+        while not pm.list_active() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(any(j["job_id"] == "unit_cancel_job" for j in pm.list_active()))
+        cancel_res = pm.cancel_job("unit_cancel_job")
+        self.assertTrue(cancel_res["ok"])
+        self.assertEqual(cancel_res["cancelled"], 1)
+        th.join(timeout=5.0)
+        self.assertTrue(err_box and isinstance(err_box[0], JobCancelledError), f"Expected JobCancelledError, got {err_box}")
+        self.assertEqual(pm.list_active(), [])
+
+    def test_ass_subtitle_builder_and_render(self) -> None:
+        import tempfile
+        import timeline_subtitles
+        from process_manager import run_managed
+        from video_generators import _get_ffmpeg_exe
+
+        self.assertEqual(timeline_subtitles.hex_to_ass_color("#F06A38", 100.0), "&H00386AF0")
+        self.assertEqual(timeline_subtitles.hex_to_ass_color("#111111", 0.0), "&HFF111111")
+        self.assertEqual(timeline_subtitles.format_ass_time(65.43), "0:01:05.43")
+
+        caps = [
+            {"text": "Merhaba ğüşiöç ĞÜŞİÖÇ!", "start_sec": 0.0, "end_sec": 0.6, "style": "studio_bar", "animation": "fade"},
+            {"text": "Pop vurgulu başlık", "start_sec": 0.5, "end_sec": 1.0, "style": "bold_outline", "animation": "pop"},
+            {"text": "Bir iki üç", "start_sec": 0.9, "end_sec": 1.4, "style": "neon_accent", "animation": "karaoke"},
+            {"text": "Yukarı kayan satır", "start_sec": 0.1, "end_sec": 0.8, "style": "minimal", "animation": "slide_up", "position": "top"},
+        ]
+        doc, count = timeline_subtitles.build_ass_document(caps, 640, 360, 1.5)
+        self.assertEqual(count, 4)
+        self.assertIn("PlayResX: 640", doc)
+        self.assertIn("ğüşiöç ĞÜŞİÖÇ", doc)
+        self.assertIn("\\fad(160,160)", doc)
+        self.assertIn("\\fscx78\\fscy78", doc)
+        self.assertIn("\\kf", doc)
+        self.assertIn("\\move(", doc)
+
+        ff = _get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory(prefix="s01_ass_") as td:
+            td_p = Path(td)
+            base_mp4 = td_p / "base.mp4"
+            out_mp4 = td_p / "out.mp4"
+            run_managed(
+                [
+                    ff, "-y",
+                    "-f", "lavfi", "-i", "color=c=0x13151A:s=640x360:d=1.5:r=24",
+                    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                    "-t", "1.5",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-shortest", str(base_mp4),
+                ],
+                category="unit",
+                label="ass_base",
+                timeout=30,
+            )
+            burned, burned_cnt = timeline_subtitles.burn_ass_subtitles(
+                base_mp4, caps, 640, 360, 1.5, out_mp4, ff, td_p
+            )
+            self.assertEqual(burned, out_mp4)
+            self.assertEqual(burned_cnt, 4)
+            self.assertTrue(out_mp4.is_file() and out_mp4.stat().st_size > 2000)
+
+    def test_hf_registry_and_error_classification(self) -> None:
+        from unittest.mock import patch
+        import os
+        import hf_registry
+
+        self.assertIn("ltx25", hf_registry.HF_SPACES)
+        self.assertIn("chatterbox_multi", hf_registry.HF_SPACES)
+        self.assertIn("rmbg_20", hf_registry.HF_SPACES)
+        self.assertGreaterEqual(len(hf_registry.list_registered_spaces()), 15)
+
+        with patch.dict(os.environ, {"STUDIO_HF_LTX25_HOST": "https://mirror.example.hf.space/"}):
+            self.assertEqual(hf_registry.get_space_host("ltx25"), "https://mirror.example.hf.space")
+
+        self.assertEqual(
+            hf_registry.classify_hf_space_error(429, "ZeroGPU quota exceeded", has_token=False, label="LTX")[0],
+            "HF_TOKEN_REQUIRED",
+        )
+        self.assertEqual(
+            hf_registry.classify_hf_space_error(429, "ZeroGPU quota exceeded", has_token=True, label="LTX")[0],
+            "HF_ZEROGPU_LIMIT",
+        )
+        self.assertEqual(
+            hf_registry.classify_hf_space_error(404, "No endpoint found", has_token=True, label="LTX")[0],
+            "HF_SCHEMA_CHANGED",
+        )
+        self.assertEqual(
+            hf_registry.classify_hf_space_error(503, "Space sleeping", has_token=True, label="LTX")[0],
+            "HTTP_503",
+        )
+
+    def test_studio_api_modular_mixins(self) -> None:
+        api = app_main.StudioAPI()
+        self.addCleanup(api.shutdown)
+        for m in ("cancel_active_jobs", "get_active_jobs", "list_images", "list_videos", "render_timeline", "get_timeline_presets"):
+            self.assertTrue(callable(getattr(api, m, None)), f"Missing StudioAPI method: {m}")
+        presets = api.get_timeline_presets()
+        self.assertIn("caption_animations", presets)
+        self.assertIn("caption_fonts", presets)
+        img_path = self._make_sample_image("mixin_test.png")
+        imgs = api.list_images()
+        found = [x for x in imgs if x["abs_path"] == str(img_path)]
+        self.assertTrue(found, "Created test image missing in list_images()")
+        self.assertEqual((found[0]["width"], found[0]["height"]), (320, 240))
+        self.assertEqual(api.get_active_jobs(), [])
+        self.assertTrue(api.cancel_active_jobs()["ok"])
+
+    def test_caption_templates_and_word_pop_ass(self) -> None:
+        import tempfile
+        import timeline_fx
+        import timeline_subtitles
+        from process_manager import run_managed
+        from video_generators import _get_ffmpeg_exe
+
+        self.assertGreaterEqual(len(timeline_subtitles.CAPTION_TEMPLATES), 8)
+        fx_presets = timeline_fx.get_fx_presets()
+        self.assertIn("caption_templates", fx_presets)
+        self.assertGreaterEqual(len(fx_presets["caption_templates"]), 8)
+
+        c1 = timeline_subtitles.apply_caption_template(
+            {"text": "Merhaba dünya harika video", "start_sec": 0.0, "end_sec": 0.8},
+            "viral_reels",
+        )
+        self.assertEqual(c1["animation"], "word_pop")
+        self.assertTrue(c1["uppercase"])
+        c2 = timeline_subtitles.apply_caption_template(
+            {"text": "Altın karaoke ğüşiöç", "start_sec": 0.7, "end_sec": 1.4},
+            "karaoke_gold",
+        )
+        self.assertEqual(c2["animation"], "karaoke")
+        doc, cnt = timeline_subtitles.build_ass_document([c1, c2], 640, 360, 1.5)
+        self.assertEqual(cnt, 2)
+        self.assertIn("\\alpha&HFF&\\t(", doc)
+        self.assertIn("\\kf", doc)
+        self.assertIn("MERHABA", doc)
+
+        ff = _get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory(prefix="s01_tcap_") as td:
+            td_p = Path(td)
+            base_mp4 = td_p / "base.mp4"
+            out_mp4 = td_p / "out.mp4"
+            run_managed(
+                [
+                    ff, "-y",
+                    "-f", "lavfi", "-i", "color=c=0x13151A:s=640x360:d=1.5:r=24",
+                    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                    "-t", "1.5",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-shortest", str(base_mp4),
+                ],
+                category="unit",
+                label="tcap_base",
+                timeout=30,
+            )
+            burned, b_cnt = timeline_subtitles.burn_ass_subtitles(
+                base_mp4, [c1, c2], 640, 360, 1.5, out_mp4, ff, td_p
+            )
+            self.assertEqual(burned, out_mp4)
+            self.assertEqual(b_cnt, 2)
+            self.assertTrue(out_mp4.is_file() and out_mp4.stat().st_size > 2000)
+
+    def test_timeline_auto_caption_extraction_and_splitting(self) -> None:
+        from unittest.mock import patch
+        import audio_engine
+        import timeline_autocaption
+        from process_manager import run_managed
+        from video_generators import _get_ffmpeg_exe
+
+        chunks = timeline_autocaption.split_cues_for_captions(
+            [
+                {
+                    "start_sec": 0.0,
+                    "end_sec": 4.0,
+                    "text": "Bugün sizlerle birlikte yerel yapay zeka kurgu stüdyosunu hızlıca inceliyoruz",
+                }
+            ],
+            max_words=4,
+            template_id="viral_reels",
+        )
+        self.assertGreaterEqual(len(chunks), 3)
+        self.assertTrue(all(c["template_id"] == "viral_reels" for c in chunks))
+        self.assertTrue(all(len(c["text"].split()) <= 4 for c in chunks))
+
+        # Build a real video with audible sine tone inside ./outputs/videos/
+        ff = _get_ffmpeg_exe()
+        video_generators.VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+        aud_vid = video_generators.VIDEOS_DIR / "autocap_src.mp4"
+        self._created_files.append(aud_vid)
+        run_managed(
+            [
+                ff, "-y",
+                "-f", "lavfi", "-i", "color=c=0x1C2029:s=320x180:d=2:r=24",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+                "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-shortest", str(aud_vid),
+            ],
+            category="unit",
+            label="autocap_src",
+            timeout=30,
+        )
+
+        before_mp3s = set(audio_engine.AUDIO_DIR.glob("_ac_*.mp3")) if audio_engine.AUDIO_DIR.exists() else set()
+        seen_paths: list[Path] = []
+
+        def _fake_transcribe(path_str: str, language: str = "", vault=None):
+            p = Path(path_str)
+            seen_paths.append(p)
+            self.assertTrue(p.is_file() and p.stat().st_size > 256)
+            return {
+                "ok": True,
+                "text": "Merhaba arkadaşlar bugün yeni özelliklere bakıyoruz",
+                "cues": [
+                    {"start_sec": 0.0, "end_sec": 1.8, "text": "Merhaba arkadaşlar bugün yeni özelliklere bakıyoruz"}
+                ],
+                "language": language or "tr",
+            }
+
+        with patch("audio_studio.transcribe_audio", side_effect=_fake_transcribe):
+            res = timeline_autocaption.auto_caption_timeline(
+                clips=[{"video_path": str(aud_vid), "start_sec": 0.0, "end_sec": 2.0, "speed": 1.0, "volume": 1.0}],
+                source_mode="auto",
+                language="tr",
+                max_words=4,
+                template_id="karaoke_gold",
+            )
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["source_used"], "v1")
+        self.assertGreaterEqual(res["cue_count"], 2)
+        self.assertEqual(res["cues"][0]["template_id"], "karaoke_gold")
+        self.assertTrue(seen_paths)
+        after_mp3s = set(audio_engine.AUDIO_DIR.glob("_ac_*.mp3")) if audio_engine.AUDIO_DIR.exists() else set()
+        self.assertEqual(after_mp3s - before_mp3s, set(), "Temp auto-caption MP3 was not cleaned up")
+
+    def test_timeline_rmbg_v1_and_v2_rgba_render(self) -> None:
+        import timeline_studio
+
+        api = app_main.StudioAPI()
+        self.addCleanup(api.shutdown)
+        src_img = self._make_sample_image("tl_rmbg_src.png", bg=(255, 255, 255), fg=(240, 106, 56))
+        rm_res = api.remove_background(str(src_img), prefer_ai=False)
+        self.assertTrue(rm_res["ok"], rm_res)
+        self.assertTrue(rm_res.get("has_alpha"))
+        self.assertTrue(str(rm_res.get("image_url") or "").startswith("http://127.0.0.1:"))
+        nobg_path = Path(rm_res["abs_path"])
+        self._created_files.append(nobg_path)
+
+        base_vid = self._make_sample_video("tl_rmbg_base.mp4", duration=2)
+        tl_res = timeline_studio.render_timeline(
+            clips=[
+                {
+                    "media_type": "image",
+                    "video_path": str(nobg_path),
+                    "start_sec": 0.0,
+                    "end_sec": 1.2,
+                    "bg_color": "#0F172A",
+                    "fit_mode": "contain",
+                    "transition": "cut",
+                },
+                {
+                    "video_path": str(base_vid),
+                    "start_sec": 0.0,
+                    "end_sec": 1.2,
+                    "transition": "cut",
+                },
+            ],
+            overlays=[
+                {
+                    "media_type": "image",
+                    "video_path": str(nobg_path),
+                    "start_sec": 0.0,
+                    "end_sec": 1.0,
+                    "offset_sec": 1.1,
+                    "x_pct": 50,
+                    "y_pct": 50,
+                    "width_pct": 35,
+                    "height_pct": 35,
+                }
+            ],
+            aspect_ratio="16:9",
+            resolution="720p",
+            title="rmbg_tl_test",
+        )
+        self.assertTrue(tl_res["ok"], tl_res)
+        out_p = Path(tl_res["abs_path"])
+        self._created_files.append(out_p)
+        self.assertTrue(out_p.is_file() and out_p.stat().st_size > 2000)
 
 
 if __name__ == "__main__":

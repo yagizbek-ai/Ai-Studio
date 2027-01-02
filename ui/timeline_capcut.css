@@ -220,6 +220,69 @@
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
 }
 
+.tl-cap-word {
+  display: inline-block;
+  transition: transform 0.08s ease, color 0.08s ease, opacity 0.08s ease;
+  white-space: pre;
+}
+
+.tl-cap-tpl-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.tl-cap-tpl-card:hover {
+  border-color: rgba(240, 106, 56, 0.65);
+}
+.tl-cap-tpl-card.active {
+  border-color: var(--accent);
+  background: rgba(240, 106, 56, 0.12);
+}
+.tl-cap-tpl-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 20px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.tl-cap-fmt-btn {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 10px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.tl-cap-fmt-btn.active {
+  border-color: var(--accent);
+  background: rgba(240, 106, 56, 0.16);
+  color: var(--ink);
+}
+
+.tl-cap-color-input {
+  width: 22px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
 /* CapCut Inspector Panel */
 #tl-inspector-panel {
   width: 288px;

@@ -20,7 +20,9 @@ from audio_engine import (
     probe_media_info,
 )
 from generators import OUTPUTS_DIR, _slugify
+from hf_registry import get_space_host
 from photo_tools import _download_bytes, _extract_gradio_file_url, _gradio_call_sse, _gradio_upload_bytes
+from process_manager import run_managed
 from usage_tracker import record_usage
 from vault import Vault
 from video_generators import (
@@ -132,12 +134,15 @@ def upscale_video(
         cmd += ["-an"]
     cmd += ["-movflags", "+faststart", str(out_path)]
 
-    proc = subprocess.run(
+    proc = run_managed(
         cmd,
+        category="video",
+        label="upscale_video",
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         timeout=360,
         creationflags=_subprocess_flags(),
+        temp_paths=[out_path],
     )
     if proc.returncode != 0 or not out_path.is_file() or out_path.stat().st_size < 1024:
         err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-260:]
@@ -230,7 +235,7 @@ def lipsync_video(
             out_path = VIDEOS_DIR / out_name
 
             # 3. Try live LatentSync Space
-            space_url = "https://fffiloni-latentsync.hf.space"
+            space_url = get_space_host("latentsync")
             ai_err = ""
             try:
                 v_obj = _gradio_upload_bytes(space_url, vid_in.read_bytes(), "input.mp4", "video/mp4", hf_token)
@@ -296,7 +301,7 @@ def lipsync_video(
                 sub_png = tmp_dir / "sub.png"
                 _render_subtitle_overlay(clean_text, mw, mh, sub_png)
                 ffmpeg_exe = _get_ffmpeg_exe()
-                proc = subprocess.run(
+                proc = run_managed(
                     [
                         ffmpeg_exe,
                         "-y",

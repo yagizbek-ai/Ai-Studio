@@ -92,13 +92,21 @@ def _sanitize_hex_color(raw: Any, default: str = "#111111") -> str:
     return default
 
 
-def get_fx_presets() -> dict[str, list[dict[str, str]]]:
+def get_fx_presets() -> dict[str, list[dict[str, Any]]]:
+    from timeline_subtitles import CAPTION_ANIMATIONS, CAPTION_FONTS, CAPTION_TEMPLATES
+
     return {
         "filters": [
             {"id": p["id"], "label": p["label"], "label_en": p["label_en"]}
             for p in VIDEO_FILTER_PRESETS
         ],
         "caption_styles": [dict(c) for c in CAPTION_STYLES],
+        "caption_animations": [dict(a) for a in CAPTION_ANIMATIONS],
+        "caption_fonts": [dict(f) for f in CAPTION_FONTS],
+        "caption_templates": [
+            {**{k: v for k, v in tpl.items() if k != "props"}, "props": dict(tpl["props"])}
+            for tpl in CAPTION_TEMPLATES
+        ],
         "reverbs": [
             {"id": r["id"], "label": r["label"], "label_en": r["label_en"]}
             for r in AUDIO_REVERB_PRESETS

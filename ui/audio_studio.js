@@ -6,7 +6,7 @@
     mode: 'tts',
     generating: false,
     timerId: null,
-    engines: { tts: [], music: [], sfx: [], openai_voices: [], gemini_voices: [], aura_speakers: [] },
+    engines: { tts: [], music: [], sfx: [], openai_voices: [], gemini_voices: [], aura_speakers: [], chatterbox_langs: [], qwen3_voices: [] },
     edgeVoices: [],
     ambientPresets: [],
     sfxPresets: [],
@@ -159,6 +159,10 @@
     let list = [];
     if (engId === 'cf_aura') {
       list = aState.engines.aura_speakers || [];
+    } else if (engId === 'hf_chatterbox_multi') {
+      list = aState.engines.chatterbox_langs || [];
+    } else if (engId === 'hf_qwen3_tts') {
+      list = aState.engines.qwen3_voices || [];
     } else if (engId === 'openai_tts') {
       list = aState.engines.openai_voices || [];
     } else if (engId === 'gemini_tts') {
@@ -182,8 +186,8 @@
 
     // Speed, pitch, and target length now work across all TTS engines
     if (rateWrap) rateWrap.classList.remove('hidden');
-    if (styleWrap) styleWrap.classList.toggle('hidden', eng !== 'openai_tts' && eng !== 'gemini_tts');
-    if (cloneWrap) cloneWrap.classList.toggle('hidden', eng !== 'hf_chatterbox');
+    if (styleWrap) styleWrap.classList.toggle('hidden', eng !== 'openai_tts' && eng !== 'gemini_tts' && eng !== 'hf_qwen3_tts');
+    if (cloneWrap) cloneWrap.classList.toggle('hidden', eng !== 'hf_chatterbox' && eng !== 'hf_chatterbox_multi' && eng !== 'hf_qwen3_tts');
     if (voiceWrap) voiceWrap.classList.toggle('hidden', eng === 'hf_chatterbox');
     if ($('audio-telemetry-engine')) $('audio-telemetry-engine').textContent = eng;
   }
@@ -271,6 +275,7 @@
     const eng = $('audio-music-engine') ? $('audio-music-engine').value : 'local_music';
     const isLocal = eng === 'local_music';
     if ($('audio-music-prompt-wrap')) $('audio-music-prompt-wrap').classList.toggle('hidden', isLocal);
+    if ($('audio-music-lyrics-wrap')) $('audio-music-lyrics-wrap').classList.toggle('hidden', eng !== 'hf_acemusic_flash');
     if ($('audio-music-ambient-wrap')) $('audio-music-ambient-wrap').classList.toggle('hidden', !isLocal);
     if ($('audio-telemetry-engine')) $('audio-telemetry-engine').textContent = eng;
   }
@@ -591,6 +596,7 @@
         if ($('audio-music-prompt')) $('audio-music-prompt').focus();
         return;
       }
+      const lyrics = ($('audio-music-lyrics') ? $('audio-music-lyrics').value : '').trim();
       startLoading(tr('audioStudio.loadingMusic', 'MÜZİK ÜRETİLİYOR...'));
       try {
         const res = await bridge.generate_music(
@@ -602,7 +608,8 @@
           aState.volumePct,
           aState.intensity,
           aState.fadeIn,
-          aState.fadeOut
+          aState.fadeOut,
+          lyrics
         );
         if (!res || !res.ok) {
           setError((res && res.error) || 'Müzik üretilemedi.');

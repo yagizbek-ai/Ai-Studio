@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import uuid
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -48,25 +49,17 @@ from video_providers import (
 )
 
 
+from hf_registry import get_space_host
+from process_manager import popen_managed, run_managed
+from process_manager import run_managed
+
 VIDEOS_DIR = OUTPUTS_DIR / "videos"
 THUMBS_DIR = VIDEOS_DIR / ".thumbs"
 
-HF_LTX_SPACE_HOST = os.environ.get(
-    "STUDIO_HF_LTX_HOST",
-    "https://lightricks-ltx-video-distilled.hf.space",
-).rstrip("/")
-HF_LTX23_SPACE_HOST = os.environ.get(
-    "STUDIO_HF_LTX23_HOST",
-    "https://lightricks-ltx-2-3.hf.space",
-).rstrip("/")
-HF_WAN_SPACE_HOST = os.environ.get(
-    "STUDIO_HF_WAN_HOST",
-    "https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space",
-).rstrip("/")
-HF_WAN_BACKUP_HOST = os.environ.get(
-    "STUDIO_HF_WAN_BACKUP_HOST",
-    "https://r3gm-wan2-2-fp8da-aoti-preview.hf.space",
-).rstrip("/")
+HF_LTX_SPACE_HOST = get_space_host("ltx_distilled")
+HF_LTX23_SPACE_HOST = get_space_host("ltx23")
+HF_WAN_SPACE_HOST = get_space_host("wan_aoti")
+HF_WAN_BACKUP_HOST = get_space_host("wan_aoti_backup")
 
 GEMINI_API_REVISION = "2026-05-20"
 DEFAULT_NEG_PROMPT = (
@@ -529,23 +522,21 @@ def ensure_video_thumbnail(video_path: Path) -> str:
             "5",
             str(thumb_path),
         ]
-        proc = subprocess.run(
+        proc = run_managed(
             cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=20,
-            creationflags=_subprocess_flags(),
-        )
+            creationflags=_subprocess_flags(),category="video",)
         if proc.returncode != 0 or not thumb_path.is_file():
             # Retry from frame 0 for ultra-short clips
             cmd[3] = "0"
-            subprocess.run(
+            run_managed(
                 cmd,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=20,
-                creationflags=_subprocess_flags(),
-            )
+                creationflags=_subprocess_flags(),category="video",)
         if thumb_path.is_file():
             raw = thumb_path.read_bytes()
             if len(raw) > 64:
@@ -608,20 +599,24 @@ def _render_motion_mp4(
         str(out_path),
     ]
 
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        creationflags=_subprocess_flags(),
-    )
     thumb_data_url = ""
     thumb_idx = min(total_frames - 1, max(0, total_frames // 4))
     stderr_out = b""
 
-    try:
+    with popen_managed(
+        cmd,
+        category="video",
+        label="render_motion_mp4",
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        creationflags=_subprocess_flags(),
+        temp_paths=[out_path],
+    ) as (proc, job):
         assert proc.stdin is not None
         for idx in range(total_frames):
+            if job.cancel_event.is_set():
+                raise APIError("Video kodlama iptal edildi.", code="CANCELLED")
             progress = idx / float(max(1, total_frames - 1))
             frame = _crop_motion_frame(start_src, even_w, even_h, progress, motion_id)
 
@@ -652,12 +647,6 @@ def _render_motion_mp4(
         proc.stdin.close()
         stderr_out = proc.stderr.read() if proc.stderr else b""
         ret = proc.wait(timeout=120)
-    except Exception:
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        raise
 
     if ret != 0 or not out_path.is_file() or out_path.stat().st_size < 1024:
         err_txt = stderr_out.decode("utf-8", errors="ignore").strip()[-320:]
@@ -703,13 +692,12 @@ def _extract_video_frame(video_path: Path, position: str = "last") -> tuple[byte
         "2",
         "pipe:1",
     ]
-    proc = subprocess.run(
+    proc = run_managed(
         cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         timeout=30,
-        creationflags=_subprocess_flags(),
-    )
+        creationflags=_subprocess_flags(),category="video",)
     if proc.returncode != 0 or len(proc.stdout) < 128:
         # Fallback to frame 0 for ultra-short videos
         cmd_fb = [
@@ -729,13 +717,12 @@ def _extract_video_frame(video_path: Path, position: str = "last") -> tuple[byte
             "2",
             "pipe:1",
         ]
-        proc = subprocess.run(
+        proc = run_managed(
             cmd_fb,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=30,
-            creationflags=_subprocess_flags(),
-        )
+            creationflags=_subprocess_flags(),category="video",)
     if len(proc.stdout) < 128:
         raise APIError("Kaynak videodan kare çıkarılamadı.", code="FFMPEG_FAILED")
     return proc.stdout, "image/jpeg"
@@ -775,13 +762,12 @@ def _prep_video_for_upload(video_path: Path, max_side: int = 704, max_seconds: f
         str(tmp_path),
     ]
     try:
-        proc = subprocess.run(
+        proc = run_managed(
             cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             timeout=90,
-            creationflags=_subprocess_flags(),
-        )
+            creationflags=_subprocess_flags(),category="video",)
         if proc.returncode != 0 or not tmp_path.is_file() or tmp_path.stat().st_size < 1024:
             err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-260:]
             raise APIError(f"Video yükleme hazırlığı başarısız: {err_txt}", code="FFMPEG_FAILED")
@@ -807,13 +793,12 @@ def _strip_audio_track(video_path: Path) -> None:
         str(tmp_path),
     ]
     try:
-        proc = subprocess.run(
+        proc = run_managed(
             cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=60,
-            creationflags=_subprocess_flags(),
-        )
+            creationflags=_subprocess_flags(),category="video",)
         if proc.returncode == 0 and tmp_path.is_file() and tmp_path.stat().st_size > 1024:
             tmp_path.replace(video_path)
     finally:
@@ -888,13 +873,12 @@ def _concat_videos_seamless(
         "+faststart",
         str(out_path),
     ]
-    proc = subprocess.run(
+    proc = run_managed(
         cmd,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         timeout=150,
-        creationflags=_subprocess_flags(),
-    )
+        creationflags=_subprocess_flags(),category="video",)
     if proc.returncode != 0 or not out_path.is_file() or out_path.stat().st_size < 1024:
         err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-300:]
         raise APIError(f"Video birleştirme hatası: {err_txt or proc.returncode}", code="FFMPEG_FAILED")
@@ -941,13 +925,12 @@ def _restyle_video_offline(
         "+faststart",
         str(out_path),
     ]
-    proc = subprocess.run(
+    proc = run_managed(
         cmd,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         timeout=150,
-        creationflags=_subprocess_flags(),
-    )
+        creationflags=_subprocess_flags(),category="video",)
     if proc.returncode != 0 or not out_path.is_file() or out_path.stat().st_size < 1024:
         err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-300:]
         raise APIError(f"Video stil işleme hatası: {err_txt or proc.returncode}", code="FFMPEG_FAILED")
@@ -1009,13 +992,12 @@ def _reencode_to_resolution(video_bytes: bytes, out_path: Path, target_w: int, t
             "+faststart",
             str(out_path),
         ]
-        proc = subprocess.run(
+        proc = run_managed(
             cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=120,
-            creationflags=_subprocess_flags(),
-        )
+            creationflags=_subprocess_flags(),category="video",)
         if proc.returncode == 0 and out_path.is_file() and out_path.stat().st_size > 1024:
             return
     except Exception:
@@ -1117,6 +1099,7 @@ def _hf_headers(vault: Vault) -> dict[str, str]:
     token = vault.get_raw_key("huggingface")
     if token:
         headers["Authorization"] = f"Bearer {token}"
+        headers["X-HF-Authorization"] = f"Bearer {token}"
     return headers
 
 
@@ -1137,6 +1120,25 @@ def _parse_gradio_sse_video(resp: requests.Response, space_host: str) -> str:
             if current_event == "error":
                 clean_err = extract_gradio_error_text(last_data)
                 lower = clean_err.lower()
+                req_headers = getattr(getattr(resp, "request", None), "headers", None)
+                has_hf_token = isinstance(req_headers, Mapping) and bool(
+                    req_headers.get("Authorization") or req_headers.get("X-HF-Authorization")
+                )
+                needs_hf_token = (
+                    not has_hf_token
+                    and (
+                        "authenticate with a hugging face token" in lower
+                        or "huggingface.co/settings/tokens" in lower
+                    )
+                )
+                if needs_hf_token:
+                    raise RateLimitError(
+                        "Hugging Face ZeroGPU, tokensiz (anonim / ortak ISP IP) video isteklerini hiç video üretmemiş olsanız bile engelliyor. "
+                        "Ayarlar → HuggingFace bölümüne ücretsiz kendi hf_ okuma token'ınızı (30 sn, kredi kartı gerekmez) ekleyerek "
+                        "4 ücretsiz AI video motorunun tamamında kişisel günlük GPU kotanızı açabilirsiniz.",
+                        retry_after=60,
+                        code="HF_TOKEN_REQUIRED",
+                    )
                 if (
                     not clean_err
                     or "quota" in lower
@@ -2542,7 +2544,8 @@ def generate_video(
     try:
         from usage_tracker import record_usage
 
-        record_usage(str(model.get("provider") or "local"), model_id, eff_mode)
+        rec_prov = str(model.get("provider") or ("huggingface" if model_id.startswith("hf_") else "local"))
+        record_usage(rec_prov, model_id, eff_mode)
     except Exception:
         pass
 
