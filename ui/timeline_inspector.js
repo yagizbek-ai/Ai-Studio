@@ -69,7 +69,7 @@
   function findSelected() {
     const pro = P();
     if (!pro || !iState.kind || !iState.id) return null;
-    if (iState.kind === 'clip') {
+    if (iState.kind === 'clip' || iState.kind === 'transition') {
       return (pro.state.tlClips || []).find((c) => c.id === iState.id) || null;
     }
     if (iState.kind === 'audio') {
@@ -243,12 +243,21 @@
 
   function renderClipInspector(body, tabs, clip) {
     const pro = P();
-    const tabDefs = [
-      { id: 'basic', lbl: isEn() ? 'Edit' : 'Temel' },
-      { id: 'transform', lbl: isEn() ? 'Move' : 'Konum' },
-      { id: 'color', lbl: isEn() ? 'Color' : 'Renk' },
-      { id: 'audio', lbl: isEn() ? 'Audio' : 'Ses' },
-    ];
+    const isImg = clip.media_type === 'image';
+    const tabDefs = isImg
+      ? [
+          { id: 'basic', lbl: isEn() ? 'Photo' : 'Fotoğraf' },
+          { id: 'transform', lbl: isEn() ? 'Size' : 'Boyut' },
+          { id: 'color', lbl: isEn() ? 'Color' : 'Renk' },
+          { id: 'effects', lbl: isEn() ? 'FX' : 'Efekt' },
+        ]
+      : [
+          { id: 'basic', lbl: isEn() ? 'Edit' : 'Temel' },
+          { id: 'transform', lbl: isEn() ? 'Size' : 'Boyut' },
+          { id: 'color', lbl: isEn() ? 'Color' : 'Renk' },
+          { id: 'effects', lbl: isEn() ? 'FX' : 'Efekt' },
+          { id: 'audio', lbl: isEn() ? 'Audio' : 'Ses' },
+        ];
     if (!tabDefs.some((t) => t.id === iState.tab)) iState.tab = 'basic';
     tabDefs.forEach((td) => {
       const b = document.createElement('button');
@@ -263,40 +272,117 @@
     });
 
     if (iState.tab === 'basic') {
-      const trimGrid = document.createElement('div');
-      trimGrid.className = 'grid grid-cols-2 gap-2';
-      trimGrid.appendChild(makeNumField(isEn() ? 'In (s)' : 'Baş (sn)', clip.start_sec, 0.2, 0, clip.src_duration || 300, (v) => {
-        clip.start_sec = Math.max(0, Number.isFinite(v) ? v : 0);
-        if (pro) pro.renderBoard();
-      }));
-      trimGrid.appendChild(makeNumField(isEn() ? 'Out (s)' : 'Son (sn)', clip.end_sec, 0.2, 0.3, clip.src_duration || 300, (v) => {
-        clip.end_sec = Math.max(clip.start_sec + 0.3, Number.isFinite(v) ? v : clip.src_duration);
-        if (pro) pro.renderBoard();
-      }));
-      body.appendChild(trimGrid);
-
-      body.appendChild(makeSlider(isEn() ? 'Speed' : 'Hız', Number(clip.speed || 1), 0.25, 4.0, 0.05, (v) => `${v.toFixed(2)}×`, (v) => {
-        clip.speed = v;
-        const pv = $('tl-preview-video');
-        if (pv) pv.playbackRate = Math.max(0.25, Math.min(4.0, v));
-      }, () => { if (pro) pro.renderBoard(); }));
-
-      const spdRow = document.createElement('div');
-      spdRow.className = 'grid grid-cols-5 gap-1';
-      [0.5, 0.75, 1.0, 1.5, 2.0].forEach((sp) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = `${sp}×`;
-        b.className = Math.abs((clip.speed || 1) - sp) < 0.03 ? 'tl-filter-chip active' : 'tl-filter-chip';
-        b.addEventListener('click', () => {
-          pushUndo();
-          clip.speed = sp;
+      if (isImg) {
+        const curDur = Math.max(0.5, Number((clip.end_sec || 4) - (clip.start_sec || 0)));
+        body.appendChild(makeNumField(isEn() ? 'Photo Duration (s)' : 'Fotoğraf Süresi (sn)', Number(curDur.toFixed(1)), 0.5, 0.5, 60, (v) => {
+          const d = Math.max(0.5, Math.min(60, Number.isFinite(v) ? v : 4));
+          clip.start_sec = 0;
+          clip.end_sec = Number(d.toFixed(1));
+          clip.src_duration = Math.max(60, clip.end_sec);
           if (pro) pro.renderBoard();
-          render();
+        }));
+
+        const dRow = document.createElement('div');
+        dRow.className = 'grid grid-cols-4 gap-1';
+        [2, 4, 6, 10].forEach((sec) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = `${sec}s`;
+          b.className = Math.abs(curDur - sec) < 0.2 ? 'tl-filter-chip active' : 'tl-filter-chip';
+          b.addEventListener('click', () => {
+            pushUndo();
+            clip.start_sec = 0;
+            clip.end_sec = sec;
+            clip.src_duration = Math.max(60, sec);
+            if (pro) pro.renderBoard();
+            render();
+          });
+          dRow.appendChild(b);
         });
-        spdRow.appendChild(b);
-      });
-      body.appendChild(spdRow);
+        body.appendChild(dRow);
+
+        const mLbl = document.createElement('p');
+        mLbl.className = 'font-mono text-[9px] uppercase text-muted pt-1 border-t border-line';
+        mLbl.textContent = isEn() ? 'Photo Motion (Ken Burns)' : 'Fotoğraf Hareketi (Ken Burns)';
+        body.appendChild(mLbl);
+
+        const mGrid = document.createElement('div');
+        mGrid.className = 'grid grid-cols-3 gap-1';
+        [
+          ['none', isEn() ? 'Static' : 'Sabit'],
+          ['zoom_in', isEn() ? 'Zoom In' : 'Yakınlaş'],
+          ['zoom_out', isEn() ? 'Zoom Out' : 'Uzaklaş'],
+          ['pan_left', isEn() ? 'Pan L' : 'Sola'],
+          ['pan_right', isEn() ? 'Pan R' : 'Sağa'],
+        ].forEach(([val, lbl]) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = lbl;
+          b.className = (clip.photo_motion || 'none') === val ? 'tl-filter-chip active' : 'tl-filter-chip';
+          b.addEventListener('click', () => {
+            pushUndo();
+            clip.photo_motion = val;
+            applyLivePreview();
+            render();
+          });
+          mGrid.appendChild(b);
+        });
+        body.appendChild(mGrid);
+
+        const editPhotoBtn = document.createElement('button');
+        editPhotoBtn.type = 'button';
+        editPhotoBtn.className = 'tl-tool-btn is-primary w-full mt-1';
+        editPhotoBtn.textContent = isEn() ? '✎ Edit in Photo Studio' : '✎ Fotoğraf Stüdyosunda Düzenle';
+        editPhotoBtn.addEventListener('click', () => {
+          const ctx = S();
+          if (!ctx) return;
+          if (typeof ctx.showImageOnCanvas === 'function') {
+            ctx.showImageOnCanvas({
+              abs_path: clip.video_path,
+              filename: clip.filename || 'photo.png',
+              image_url: clip.image_url || clip.thumb_data_url || '',
+              data_url: clip.image_url || clip.thumb_data_url || '',
+            }, { pushHistory: true });
+          }
+          ctx.switchTab('photo');
+        });
+        body.appendChild(editPhotoBtn);
+      } else {
+        const trimGrid = document.createElement('div');
+        trimGrid.className = 'grid grid-cols-2 gap-2';
+        trimGrid.appendChild(makeNumField(isEn() ? 'In (s)' : 'Baş (sn)', clip.start_sec, 0.2, 0, clip.src_duration || 300, (v) => {
+          clip.start_sec = Math.max(0, Number.isFinite(v) ? v : 0);
+          if (pro) pro.renderBoard();
+        }));
+        trimGrid.appendChild(makeNumField(isEn() ? 'Out (s)' : 'Son (sn)', clip.end_sec, 0.2, 0.3, clip.src_duration || 300, (v) => {
+          clip.end_sec = Math.max(clip.start_sec + 0.3, Number.isFinite(v) ? v : clip.src_duration);
+          if (pro) pro.renderBoard();
+        }));
+        body.appendChild(trimGrid);
+
+        body.appendChild(makeSlider(isEn() ? 'Speed' : 'Hız', Number(clip.speed || 1), 0.25, 4.0, 0.05, (v) => `${v.toFixed(2)}×`, (v) => {
+          clip.speed = v;
+          const pv = $('tl-preview-video');
+          if (pv) pv.playbackRate = Math.max(0.25, Math.min(4.0, v));
+        }, () => { if (pro) pro.renderBoard(); }));
+
+        const spdRow = document.createElement('div');
+        spdRow.className = 'grid grid-cols-5 gap-1';
+        [0.5, 0.75, 1.0, 1.5, 2.0].forEach((sp) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = `${sp}×`;
+          b.className = Math.abs((clip.speed || 1) - sp) < 0.03 ? 'tl-filter-chip active' : 'tl-filter-chip';
+          b.addEventListener('click', () => {
+            pushUndo();
+            clip.speed = sp;
+            if (pro) pro.renderBoard();
+            render();
+          });
+          spdRow.appendChild(b);
+        });
+        body.appendChild(spdRow);
+      }
 
       // Transition selector
       const trWrap = document.createElement('label');
@@ -392,19 +478,132 @@
         ytBox.appendChild(regenBtn);
         body.appendChild(ytBox);
       }
+      const delClipBtn = document.createElement('button');
+      delClipBtn.type = 'button';
+      delClipBtn.className = 'tl-tool-btn w-full mt-2';
+      delClipBtn.textContent = isEn() ? '× Delete Clip' : '× Klibi Sil';
+      delClipBtn.addEventListener('click', () => {
+        if (window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.deleteItem === 'function') {
+          window.StudioTimelineCapCut.deleteItem('clip', clip.id);
+        }
+      });
+      body.appendChild(delClipBtn);
     } else if (iState.tab === 'transform') {
-      body.appendChild(makeSlider(isEn() ? 'Zoom' : 'Yakınlaştırma (Zoom)', Number(clip.zoom || 1), 1.0, 2.5, 0.05, (v) => `${Math.round(v * 100)}%`, (v) => {
+      const fitLbl = document.createElement('p');
+      fitLbl.className = 'font-mono text-[9px] uppercase text-muted';
+      fitLbl.textContent = isEn() ? 'Fit & Sizing Mode' : 'Sığdırma & Boyut Modu';
+      body.appendChild(fitLbl);
+
+      const fitRow = document.createElement('div');
+      fitRow.className = 'grid grid-cols-3 gap-1';
+      [
+        ['cover', isEn() ? 'Fill' : 'Doldur'],
+        ['contain', isEn() ? 'Fit' : 'Sığdır'],
+        ['custom', isEn() ? 'Custom' : 'Özel'],
+      ].forEach(([val, lbl]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = lbl;
+        b.className = (clip.fit_mode || 'cover') === val ? 'tl-filter-chip active' : 'tl-filter-chip';
+        b.addEventListener('click', () => {
+          pushUndo();
+          clip.fit_mode = val;
+          applyLivePreview();
+          render();
+        });
+        fitRow.appendChild(b);
+      });
+      body.appendChild(fitRow);
+
+      const lockAspect = clip.lock_aspect !== false;
+      body.appendChild(makeToggle(isEn() ? 'Lock Aspect Ratio' : 'En-Boy Oranını Kilitle', lockAspect, (c) => {
+        clip.lock_aspect = c;
+        if (c) {
+          const avg = Math.round((Number(clip.scale_x || 100) + Number(clip.scale_y || 100)) / 2);
+          clip.scale_x = avg;
+          clip.scale_y = avg;
+          applyLivePreview();
+        }
+        render();
+      }));
+
+      body.appendChild(makeSlider(isEn() ? 'Width (%)' : 'Genişlik (%)', Number(clip.scale_x || 100), 10, 300, 2, (v) => `${Math.round(v)}%`, (v) => {
+        clip.scale_x = v;
+        if (clip.lock_aspect !== false) clip.scale_y = v;
+        applyLivePreview();
+      }, () => { if (clip.lock_aspect !== false) render(); }));
+
+      body.appendChild(makeSlider(isEn() ? 'Height (%)' : 'Yükseklik (%)', Number(clip.scale_y || 100), 10, 300, 2, (v) => `${Math.round(v)}%`, (v) => {
+        clip.scale_y = v;
+        if (clip.lock_aspect !== false) clip.scale_x = v;
+        applyLivePreview();
+      }, () => { if (clip.lock_aspect !== false) render(); }));
+
+      const szRow = document.createElement('div');
+      szRow.className = 'grid grid-cols-6 gap-1';
+      [25, 50, 75, 100, 125, 150].forEach((pct) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = `${pct}%`;
+        const active = Math.abs(Number(clip.scale_x || 100) - pct) < 2 && Math.abs(Number(clip.scale_y || 100) - pct) < 2;
+        b.className = active ? 'tl-filter-chip active' : 'tl-filter-chip';
+        b.addEventListener('click', () => {
+          pushUndo();
+          clip.scale_x = pct;
+          clip.scale_y = pct;
+          if (pct !== 100 && (!clip.fit_mode || clip.fit_mode === 'cover')) clip.fit_mode = 'contain';
+          applyLivePreview();
+          render();
+        });
+        szRow.appendChild(b);
+      });
+      body.appendChild(szRow);
+
+      body.appendChild(makeSlider(isEn() ? 'Zoom' : 'Yakınlaştırma (Zoom)', Number(clip.zoom || 1), 0.25, 3.0, 0.05, (v) => `${Math.round(v * 100)}%`, (v) => {
         clip.zoom = v;
         applyLivePreview();
       }));
-      body.appendChild(makeSlider('Pan X', Number(clip.pan_x || 0), -100, 100, 5, (v) => `${Math.round(v)}%`, (v) => {
+
+      const curPx = clip.pos_x !== undefined ? Number(clip.pos_x) : Number(clip.pan_x || 0);
+      const curPy = clip.pos_y !== undefined ? Number(clip.pos_y) : Number(clip.pan_y || 0);
+      body.appendChild(makeSlider(isEn() ? 'Position X' : 'Konum X', curPx, -100, 100, 2, (v) => `${Math.round(v)}%`, (v) => {
+        clip.pos_x = v;
         clip.pan_x = v;
         applyLivePreview();
       }));
-      body.appendChild(makeSlider('Pan Y', Number(clip.pan_y || 0), -100, 100, 5, (v) => `${Math.round(v)}%`, (v) => {
+      body.appendChild(makeSlider(isEn() ? 'Position Y' : 'Konum Y', curPy, -100, 100, 2, (v) => `${Math.round(v)}%`, (v) => {
+        clip.pos_y = v;
         clip.pan_y = v;
         applyLivePreview();
       }));
+
+      body.appendChild(makeSlider(isEn() ? 'Opacity' : 'Opaklık', clip.opacity !== undefined ? Number(clip.opacity) : 100, 0, 100, 2, (v) => `${Math.round(v)}%`, (v) => {
+        clip.opacity = v;
+        applyLivePreview();
+      }));
+
+      const bgLbl = document.createElement('p');
+      bgLbl.className = 'font-mono text-[9px] uppercase text-muted pt-1 border-t border-line';
+      bgLbl.textContent = isEn() ? 'Frame Background' : 'Çerçeve Arka Planı';
+      body.appendChild(bgLbl);
+
+      const bgRow = document.createElement('div');
+      bgRow.className = 'flex items-center gap-1.5';
+      ['#111111', '#000000', '#1D1E22', '#0F172A', '#F3F3F3', '#EA5A1C'].forEach((hex) => {
+        const s = document.createElement('button');
+        s.type = 'button';
+        s.className = (clip.bg_color || '#111111').toUpperCase() === hex.toUpperCase() ? 'tl-swatch active' : 'tl-swatch';
+        s.style.background = hex;
+        s.title = hex;
+        s.addEventListener('click', () => {
+          pushUndo();
+          clip.bg_color = hex;
+          applyLivePreview();
+          render();
+        });
+        bgRow.appendChild(s);
+      });
+      body.appendChild(bgRow);
 
       const tfRow = document.createElement('div');
       tfRow.className = 'grid grid-cols-3 gap-1 pt-1';
@@ -439,10 +638,14 @@
       const resetBtn = document.createElement('button');
       resetBtn.type = 'button';
       resetBtn.className = 'tl-tool-btn w-full mt-1';
-      resetBtn.textContent = isEn() ? 'Reset Transform' : 'Konumu Sıfırla';
+      resetBtn.textContent = isEn() ? 'Reset Size & Position' : 'Boyut ve Konumu Sıfırla';
       resetBtn.addEventListener('click', () => {
         pushUndo();
-        clip.zoom = 1.0; clip.pan_x = 0; clip.pan_y = 0; clip.rotation = 0; clip.flip_h = false; clip.flip_v = false;
+        clip.fit_mode = 'cover';
+        clip.scale_x = 100; clip.scale_y = 100; clip.lock_aspect = true;
+        clip.pos_x = 0; clip.pos_y = 0; clip.pan_x = 0; clip.pan_y = 0;
+        clip.zoom = 1.0; clip.opacity = 100; clip.bg_color = '#111111';
+        clip.rotation = 0; clip.flip_h = false; clip.flip_v = false;
         applyLivePreview();
         render();
       });
@@ -506,9 +709,166 @@
         render();
       });
       body.appendChild(resetBtn);
+    } else if (iState.tab === 'effects') {
+      const fxMod = window.StudioTimelineEffects;
+      const fxList = fxMod ? fxMod.getEffects() : [];
+      const curFx = clip.effect_preset || 'none';
+      const curInt = Math.round((clip.effect_intensity !== undefined ? Number(clip.effect_intensity) : 0.7) * 100);
+
+      const grid = document.createElement('div');
+      grid.className = 'grid grid-cols-2 gap-1';
+      fxList.forEach((fx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = curFx === fx.id ? 'tl-fx-card is-active' : 'tl-fx-card';
+        b.title = isEn() ? (fx.desc_en || '') : (fx.desc_tr || '');
+        const badge = document.createElement('span');
+        badge.className = `tl-fx-mini-badge fx-${fx.id}`;
+        badge.textContent = fx.badge || 'FX';
+        const nm = document.createElement('span');
+        nm.className = 'truncate';
+        nm.textContent = isEn() ? (fx.label_en || fx.label) : fx.label;
+        b.appendChild(badge);
+        b.appendChild(nm);
+        b.addEventListener('click', () => {
+          pushUndo();
+          clip.effect_preset = fx.id;
+          if (clip.effect_intensity === undefined) clip.effect_intensity = 0.7;
+          if (pro) pro.renderBoard();
+          applyLivePreview();
+          render();
+        });
+        grid.appendChild(b);
+      });
+      body.appendChild(grid);
+
+      body.appendChild(makeSlider(isEn() ? 'Effect Intensity' : 'Efekt Yoğunluğu', curInt, 10, 100, 5, (v) => `${Math.round(v)}%`, (v) => {
+        clip.effect_intensity = v / 100;
+        applyLivePreview();
+      }));
+
+      const actRow = document.createElement('div');
+      actRow.className = 'grid grid-cols-2 gap-1.5 pt-1';
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = 'tl-tool-btn is-primary';
+      allBtn.textContent = isEn() ? 'Apply All' : 'Tüm Kliplere';
+      allBtn.addEventListener('click', () => {
+        if (fxMod) fxMod.applyEffectAll(clip.effect_preset || 'none', clip.effect_intensity !== undefined ? clip.effect_intensity : 0.7);
+      });
+      const clrBtn = document.createElement('button');
+      clrBtn.type = 'button';
+      clrBtn.className = 'tl-tool-btn';
+      clrBtn.textContent = isEn() ? 'Remove FX' : 'Efekti Kaldır';
+      clrBtn.addEventListener('click', () => {
+        pushUndo();
+        clip.effect_preset = 'none';
+        if (pro) pro.renderBoard();
+        applyLivePreview();
+        render();
+      });
+      actRow.appendChild(allBtn);
+      actRow.appendChild(clrBtn);
+      body.appendChild(actRow);
     } else if (iState.tab === 'audio') {
       renderAudioDspSection(body, clip, true);
     }
+  }
+
+  function renderTransitionInspector(body, tabs, clip) {
+    const pro = P();
+    const fxMod = window.StudioTimelineEffects;
+    const clips = (pro && pro.state.tlClips) || [];
+    const idx = clips.findIndex((c) => c.id === clip.id);
+    const pairLbl = fxMod && idx >= 0 ? fxMod.seamPairLabel(idx) : '';
+
+    const tBtn = document.createElement('button');
+    tBtn.type = 'button';
+    tBtn.className = 'tl-insp-tab active';
+    tBtn.textContent = isEn() ? 'Transition Seam' : 'Geçiş Efekti';
+    tabs.appendChild(tBtn);
+
+    const badge = document.createElement('div');
+    badge.className = 'border border-accent/50 bg-accent/10 px-2.5 py-1.5 font-mono text-[9px] text-accent flex items-center justify-between gap-2';
+    const bL = document.createElement('span');
+    bL.textContent = idx >= 0 ? `#${idx + 1} → #${idx + 2}` : 'V1';
+    const bR = document.createElement('span');
+    bR.className = 'text-ink';
+    bR.textContent = pairLbl || 'Video → Video';
+    badge.appendChild(bL);
+    badge.appendChild(bR);
+    body.appendChild(badge);
+
+    const curDur = Number(clip.transition_dur || 0.5);
+    body.appendChild(makeSlider(isEn() ? 'Duration (s)' : 'Geçiş Süresi (sn)', curDur, 0.2, 2.0, 0.1, (v) => `${v.toFixed(1)}s`, (v) => {
+      clip.transition_dur = v;
+    }, () => { if (pro) pro.renderBoard(); }));
+
+    const actRow = document.createElement('div');
+    actRow.className = 'grid grid-cols-2 gap-1.5';
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'tl-tool-btn is-primary';
+    prevBtn.textContent = isEn() ? '▶ Preview' : '▶ Önizle';
+    prevBtn.addEventListener('click', () => {
+      if (fxMod) fxMod.previewTransitionSeam(clip.id);
+    });
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = 'tl-tool-btn';
+    allBtn.textContent = isEn() ? 'All Seams' : 'Tüm Aralara';
+    allBtn.addEventListener('click', () => {
+      if (fxMod) fxMod.applyTransitionAll(clip.transition || 'cut', clip.transition_dur || 0.5);
+    });
+    actRow.appendChild(prevBtn);
+    actRow.appendChild(allBtn);
+    body.appendChild(actRow);
+
+    const curTr = clip.transition || 'cut';
+    const list = fxMod ? fxMod.getTransitions() : ((pro && pro.state.tlTransitions) || []);
+    const catBar = document.createElement('div');
+    catBar.className = 'flex flex-wrap gap-1 pt-1 border-t border-line';
+    const cats = fxMod ? fxMod.getTransitionCats() : [];
+    const activeCat = iState.trCat || 'all';
+    cats.forEach((cat) => {
+      const cb = document.createElement('button');
+      cb.type = 'button';
+      cb.className = cat.id === activeCat ? 'tl-filter-chip active' : 'tl-filter-chip';
+      cb.textContent = isEn() ? (cat.label_en || cat.label) : cat.label;
+      cb.addEventListener('click', () => {
+        iState.trCat = cat.id;
+        render();
+      });
+      catBar.appendChild(cb);
+    });
+    if (cats.length) body.appendChild(catBar);
+
+    const grid = document.createElement('div');
+    grid.className = 'grid grid-cols-2 gap-1';
+    const filtered = activeCat === 'all' ? list : list.filter((t) => t.category === activeCat);
+    filtered.forEach((tr) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = curTr === tr.id ? 'tl-tr-card is-active' : 'tl-tr-card';
+      const ic = document.createElement('span');
+      ic.className = 'tl-tr-icon';
+      ic.textContent = tr.icon || '◐';
+      const nm = document.createElement('span');
+      nm.className = 'truncate';
+      nm.textContent = isEn() ? (tr.label_en || tr.label) : tr.label;
+      b.appendChild(ic);
+      b.appendChild(nm);
+      b.addEventListener('click', () => {
+        pushUndo();
+        clip.transition = tr.id;
+        if (!clip.transition_dur) clip.transition_dur = 0.5;
+        if (pro) pro.renderBoard();
+        render();
+        if (fxMod && tr.id !== 'cut') fxMod.previewTransitionSeam(clip.id);
+      });
+      grid.appendChild(b);
+    });
+    body.appendChild(grid);
   }
 
   function renderAudioInspector(body, tabs, track) {
@@ -549,6 +909,17 @@
     }));
 
     renderAudioDspSection(body, track, false);
+
+    const delAudioBtn = document.createElement('button');
+    delAudioBtn.type = 'button';
+    delAudioBtn.className = 'tl-tool-btn w-full mt-2';
+    delAudioBtn.textContent = isEn() ? '× Delete Audio Track' : '× Ses Parçasını Sil';
+    delAudioBtn.addEventListener('click', () => {
+      if (window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.deleteItem === 'function') {
+        window.StudioTimelineCapCut.deleteItem('audio', track.id);
+      }
+    });
+    body.appendChild(delAudioBtn);
   }
 
   function renderCaptionInspector(body, tabs, cap, idx) {
@@ -688,6 +1059,9 @@
     if (iState.kind === 'clip') {
       title.textContent = `V1 · ${(item.filename || 'clip').slice(0, 22)}`;
       renderClipInspector(body, tabs, item);
+    } else if (iState.kind === 'transition') {
+      title.textContent = isEn() ? 'V1 · TRANSITION' : 'V1 · GEÇİŞ EFEKTİ';
+      renderTransitionInspector(body, tabs, item);
     } else if (iState.kind === 'audio') {
       title.textContent = `A · ${(item.filename || 'audio').slice(0, 22)}`;
       renderAudioInspector(body, tabs, item);
@@ -704,7 +1078,11 @@
     if (kind === 'audio') iState.tab = 'audio';
     else if (kind === 'caption') iState.tab = 'caption';
     else if (kind === 'clip' && (iState.tab === 'caption')) iState.tab = 'basic';
-    if (kind && iState.collapsed) iState.collapsed = false;
+    if (kind && window.StudioTimelineLayout && typeof window.StudioTimelineLayout.openInspector === 'function') {
+      window.StudioTimelineLayout.openInspector();
+    } else if (kind && iState.collapsed) {
+      iState.collapsed = false;
+    }
     render();
     applyLivePreview();
     if (window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.syncSelectionHighlight === 'function') {
@@ -714,6 +1092,8 @@
 
   function applyLivePreview(playheadSec) {
     const pv = $('tl-preview-video');
+    const imgEl = $('tl-preview-image');
+    const frameEl = $('tl-preview-frame');
     const ov = $('tl-live-caption-overlay');
     const pro = P();
     if (!pro) return;
@@ -724,19 +1104,36 @@
 
     // Resolve active V1 clip at playhead (fallback to selected clip)
     let activeClip = null;
+    let activeIdx = -1;
+    let activeLocalSec = 0;
+    let activeDur = 0;
+    let activeProg = 0;
     let cursor = 0;
     for (let i = 0; i < (pro.state.tlClips || []).length; i++) {
       const c = pro.state.tlClips[i];
       const dur = Math.max(0.25, ((Number(c.end_sec) || c.src_duration) - (Number(c.start_sec) || 0)) / Math.max(0.25, Number(c.speed) || 1));
       if (ph >= cursor && ph <= cursor + dur + 0.05) {
         activeClip = c;
+        activeIdx = i;
+        activeLocalSec = Math.max(0, ph - cursor);
+        activeDur = dur;
+        activeProg = Math.max(0, Math.min(1, activeLocalSec / dur));
         break;
       }
       cursor += dur;
     }
     if (!activeClip && iState.kind === 'clip') activeClip = findSelected();
 
-    if (pv) {
+    const fxMod = window.StudioTimelineEffects;
+    const fxRes = fxMod
+      ? fxMod.applyLivePreview(ph, activeClip, activeIdx, activeLocalSec, activeDur)
+      : { filters: [], transforms: [], opacity: null, clipPath: '' };
+
+    const targetEl = activeClip && activeClip.media_type === 'image' ? imgEl : pv;
+    if (frameEl) {
+      frameEl.style.backgroundColor = (activeClip && activeClip.bg_color) ? activeClip.bg_color : '#111111';
+    }
+    if (targetEl) {
       if (activeClip) {
         const filters = [];
         const baseCss = FILTER_CSS[activeClip.filter_preset || 'none'];
@@ -752,22 +1149,52 @@
         else if (temp < -5) filters.push(`hue-rotate(${Math.round(temp * 0.25)}deg)`);
         const blur = Number(activeClip.blur || 0);
         if (blur > 0.15) filters.push(`blur(${(blur * 0.6).toFixed(1)}px)`);
-        pv.style.filter = filters.join(' ');
+        if (fxRes.filters && fxRes.filters.length) filters.push(...fxRes.filters);
+        targetEl.style.filter = filters.join(' ');
+
+        const baseOp = activeClip.opacity !== undefined ? Math.max(0, Math.min(100, Number(activeClip.opacity))) / 100 : 1;
+        const finalOp = fxRes.opacity !== null && fxRes.opacity !== undefined ? baseOp * fxRes.opacity : baseOp;
+        targetEl.style.opacity = finalOp.toFixed(2);
+        targetEl.style.clipPath = fxRes.clipPath || '';
+
+        const fit = activeClip.fit_mode || 'cover';
+        targetEl.style.objectFit = fit === 'custom' ? 'fill' : fit;
 
         const transforms = [];
-        const zoom = Number(activeClip.zoom || 1);
-        if (zoom > 1.01) transforms.push(`scale(${zoom.toFixed(2)})`);
-        const px = Number(activeClip.pan_x || 0);
-        const py = Number(activeClip.pan_y || 0);
-        if (Math.abs(px) > 1 || Math.abs(py) > 1) transforms.push(`translate(${(-px * 0.18).toFixed(1)}%, ${(-py * 0.18).toFixed(1)}%)`);
+        const px = activeClip.pos_x !== undefined ? Number(activeClip.pos_x) : Number(activeClip.pan_x || 0);
+        const py = activeClip.pos_y !== undefined ? Number(activeClip.pos_y) : Number(activeClip.pan_y || 0);
+        let motionScale = 1.0;
+        let motionX = 0;
+        if (activeClip.media_type === 'image') {
+          const mo = activeClip.photo_motion || 'none';
+          if (mo === 'zoom_in') motionScale = 1 + 0.16 * activeProg;
+          else if (mo === 'zoom_out') motionScale = 1.16 - 0.16 * activeProg;
+          else if (mo === 'pan_left') { motionScale = 1.16; motionX = 6 - 12 * activeProg; }
+          else if (mo === 'pan_right') { motionScale = 1.16; motionX = -6 + 12 * activeProg; }
+        }
+        const totalTx = px * 0.5 + motionX;
+        const totalTy = py * 0.5;
+        if (Math.abs(totalTx) > 0.2 || Math.abs(totalTy) > 0.2) {
+          transforms.push(`translate(${totalTx.toFixed(1)}%, ${totalTy.toFixed(1)}%)`);
+        }
+
+        const zoom = Number(activeClip.zoom || 1) * motionScale;
+        const sx = (Number(activeClip.scale_x || 100) / 100) * zoom;
+        const sy = (Number(activeClip.scale_y || 100) / 100) * zoom;
+        if (Math.abs(sx - 1) > 0.01 || Math.abs(sy - 1) > 0.01) {
+          transforms.push(`scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`);
+        }
         const rot = Number(activeClip.rotation || 0);
         if (rot) transforms.push(`rotate(${rot}deg)`);
         if (activeClip.flip_h) transforms.push('scaleX(-1)');
         if (activeClip.flip_v) transforms.push('scaleY(-1)');
-        pv.style.transform = transforms.join(' ');
+        if (fxRes.transforms && fxRes.transforms.length) transforms.push(...fxRes.transforms);
+        targetEl.style.transform = transforms.join(' ');
       } else {
-        pv.style.filter = '';
-        pv.style.transform = '';
+        targetEl.style.filter = '';
+        targetEl.style.transform = '';
+        targetEl.style.opacity = '1';
+        targetEl.style.clipPath = '';
       }
     }
 
@@ -801,6 +1228,10 @@
     const toggleBtn = $('btn-tl-toggle-inspector');
     if (toggleBtn) {
       toggleBtn.addEventListener('click', () => {
+        if (window.StudioTimelineLayout && typeof window.StudioTimelineLayout.toggleInspector === 'function') {
+          window.StudioTimelineLayout.toggleInspector();
+          return;
+        }
         iState.collapsed = !iState.collapsed;
         render();
       });
@@ -808,6 +1239,10 @@
     const closeBtn = $('btn-tl-inspector-close');
     if (closeBtn) {
       closeBtn.addEventListener('click', () => {
+        if (window.StudioTimelineLayout && typeof window.StudioTimelineLayout.closeInspector === 'function') {
+          window.StudioTimelineLayout.closeInspector();
+          return;
+        }
         iState.collapsed = true;
         render();
       });

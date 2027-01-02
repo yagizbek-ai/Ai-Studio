@@ -1720,8 +1720,17 @@ def delete_audio(path_str: str) -> dict[str, Any]:
         return {"ok": False, "error": "Geçersiz ses dosya yolu."}
     if not candidate.is_file() or candidate.suffix.lower() not in AUDIO_EXTENSIONS:
         return {"ok": False, "error": "Ses dosyası bulunamadı."}
-    try:
-        candidate.unlink()
-        return {"ok": True, "deleted": candidate.name, "abs_path": str(candidate)}
-    except OSError as exc:
-        return {"ok": False, "error": f"Silme hatası: {exc}"}
+    last_exc: OSError | None = None
+    for attempt in range(5):
+        try:
+            candidate.unlink()
+            return {"ok": True, "deleted": candidate.name, "abs_path": str(candidate)}
+        except FileNotFoundError:
+            return {"ok": True, "deleted": candidate.name, "abs_path": str(candidate)}
+        except OSError as exc:
+            last_exc = exc
+            if not candidate.exists():
+                return {"ok": True, "deleted": candidate.name, "abs_path": str(candidate)}
+            if attempt < 4:
+                time.sleep(0.08)
+    return {"ok": False, "error": f"Silme hatası: {last_exc}"}

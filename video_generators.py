@@ -37,6 +37,15 @@ from generators import (
     translate_prompt_to_english,
 )
 from vault import Vault
+from video_providers import (
+    POLLINATIONS_VIDEO_MODELS,
+    call_hf_hunyuan15_free,
+    call_hf_ltx25_free,
+    call_hf_minimax_h3_free,
+    call_hf_wan_first_last,
+    call_pollinations_video,
+    extract_gradio_error_text,
+)
 
 
 VIDEOS_DIR = OUTPUTS_DIR / "videos"
@@ -96,21 +105,8 @@ MOTION_MAP: dict[str, dict[str, str]] = {m["id"]: m for m in MOTION_PRESETS}
 
 VIDEO_MODEL_CATALOG: list[dict[str, Any]] = [
     {
-        "id": "hf_ltx_free",
-        "label": "LTX-Video Distilled (Ücretsiz · Anahtarsız AI)",
-        "provider": None,
-        "requires_key": False,
-        "supports_t2v": True,
-        "supports_i2v": True,
-        "supports_two_frame": False,
-        "supports_v2v": True,
-        "supports_extend": True,
-        "supports_motion": False,
-        "has_audio": False,
-    },
-    {
-        "id": "hf_ltx23_free",
-        "label": "LTX-2.3 Audio (Ücretsiz · Anahtarsız Sesli AI)",
+        "id": "hf_ltx25_free",
+        "label": "LTX-2.5 Audio (Ücretsiz · Sesli AI · HF)",
         "provider": None,
         "requires_key": False,
         "supports_t2v": True,
@@ -122,13 +118,39 @@ VIDEO_MODEL_CATALOG: list[dict[str, Any]] = [
         "has_audio": True,
     },
     {
-        "id": "hf_wan_free",
-        "label": "Wan 2.2 14B AOTI (Ücretsiz · Anahtarsız AI)",
+        "id": "hf_hunyuan15_free",
+        "label": "HunyuanVideo 1.5 (Ücretsiz · Hızlı AI · HF)",
         "provider": None,
         "requires_key": False,
         "supports_t2v": True,
         "supports_i2v": True,
         "supports_two_frame": False,
+        "supports_v2v": True,
+        "supports_extend": True,
+        "supports_motion": False,
+        "has_audio": False,
+    },
+    {
+        "id": "hf_minimax_h3_free",
+        "label": "MiniMax H3 (Ücretsiz · 2 Kare Geçişli AI · HF)",
+        "provider": None,
+        "requires_key": False,
+        "supports_t2v": True,
+        "supports_i2v": True,
+        "supports_two_frame": True,
+        "supports_v2v": True,
+        "supports_extend": True,
+        "supports_motion": False,
+        "has_audio": False,
+    },
+    {
+        "id": "hf_wan_free",
+        "label": "Wan 2.2 14B (Ücretsiz · 2 Kare Geçişli AI · HF)",
+        "provider": None,
+        "requires_key": False,
+        "supports_t2v": True,
+        "supports_i2v": True,
+        "supports_two_frame": True,
         "supports_v2v": True,
         "supports_extend": True,
         "supports_motion": False,
@@ -146,6 +168,71 @@ VIDEO_MODEL_CATALOG: list[dict[str, Any]] = [
         "supports_extend": True,
         "supports_motion": True,
         "has_audio": False,
+    },
+    {
+        "id": "pol_wan22_fast",
+        "label": "Pollinations — Wan 2.2 Fast (Ekonomik · $0.01/sn)",
+        "provider": "pollinations",
+        "requires_key": True,
+        "supports_t2v": True,
+        "supports_i2v": False,
+        "supports_two_frame": False,
+        "supports_v2v": False,
+        "supports_extend": True,
+        "supports_motion": False,
+        "has_audio": False,
+    },
+    {
+        "id": "pol_happywan",
+        "label": "Pollinations — HappyWan (Sesli AI · $0.025/sn)",
+        "provider": "pollinations",
+        "requires_key": True,
+        "supports_t2v": True,
+        "supports_i2v": False,
+        "supports_two_frame": False,
+        "supports_v2v": False,
+        "supports_extend": True,
+        "supports_motion": False,
+        "has_audio": True,
+    },
+    {
+        "id": "pol_ltx25_fast",
+        "label": "Pollinations — LTX-2.5 Fast (Sesli AI · $0.03/sn)",
+        "provider": "pollinations",
+        "requires_key": True,
+        "supports_t2v": True,
+        "supports_i2v": False,
+        "supports_two_frame": False,
+        "supports_v2v": False,
+        "supports_extend": True,
+        "supports_motion": False,
+        "has_audio": True,
+    },
+    {
+        "id": "pol_seedance_fast",
+        "label": "Pollinations — Seedance Pro Fast ($0.02/sn)",
+        "provider": "pollinations",
+        "requires_key": True,
+        "supports_t2v": True,
+        "supports_i2v": False,
+        "supports_two_frame": False,
+        "supports_v2v": False,
+        "supports_extend": True,
+        "supports_motion": False,
+        "has_audio": False,
+    },
+    {
+        "id": "pol_veo31_fast",
+        "label": "Pollinations — Google Veo 3.1 Fast (Sesli AI)",
+        "provider": "pollinations",
+        "requires_key": True,
+        "supports_t2v": True,
+        "supports_i2v": False,
+        "supports_two_frame": False,
+        "supports_v2v": False,
+        "supports_extend": True,
+        "supports_motion": False,
+        "has_audio": True,
     },
     {
         "id": "gemini_omni_video",
@@ -1002,8 +1089,8 @@ def _generate_base_keyframe(
     retry_s = getattr(pol_err, "retry_after", 0) or getattr(cf_err, "retry_after", 0) or 45
     raise RateLimitError(
         "Bu video motoru metinden başlangıç karesi üretirken ücretsiz görsel kotasına takıldı "
-        "(Cloudflare günlük 10.000 Neurons ücretsiz kotası / Pollinations 45 sn limiti). "
-        "Doğrudan metinden üreten LTX-Video / LTX-2.3 seçebilir veya Fotoğraftan Video modunda kendi görselinizi yükleyebilirsiniz.",
+        "(Cloudflare günlük 10 ücretsiz fotoğraf limiti / Pollinations hız limiti). "
+        "Doğrudan metinden üreten LTX-2.5 Audio veya HunyuanVideo 1.5 seçebilir veya Fotoğraftan Video modunda kendi görselinizi yükleyebilirsiniz.",
         retry_after=int(retry_s),
         code="KEYFRAME_LIMIT",
     )
@@ -1048,23 +1135,24 @@ def _parse_gradio_sse_video(resp: requests.Response, space_host: str) -> str:
         elif line.startswith("data:"):
             last_data = line.split(":", 1)[1].strip()
             if current_event == "error":
-                lower = last_data.lower()
+                clean_err = extract_gradio_error_text(last_data)
+                lower = clean_err.lower()
                 if (
-                    not last_data
-                    or lower == "null"
+                    not clean_err
                     or "quota" in lower
+                    or "zerogpu" in lower
                     or "gpu" in lower
                     or "limit" in lower
                     or "exceeded" in lower
                 ):
                     raise RateLimitError(
                         "Ücretsiz ZeroGPU video kullanım kotası geçici olarak doldu veya sunucu yoğun. "
-                        "Diğer ücretsiz motoru, Çevrimdışı Hareket Motorunu deneyebilir veya Ayarlar'dan ücretsiz HuggingFace token veya kendi Gemini / OpenAI / Kling anahtarınızı ekleyebilirsiniz.",
+                        "Ayarlar'dan ücretsiz HuggingFace token (kişisel kota) veya ekonomik Pollinations sk_ anahtarı ekleyebilir ya da Çevrimdışı Hareket Motorunu kullanabilirsiniz.",
                         retry_after=60,
                         code="HF_ZEROGPU_LIMIT",
                     )
                 raise APIError(
-                    f"Ücretsiz AI video servisi hata döndürdü: {last_data[:240]}",
+                    f"Ücretsiz AI video servisi hata döndürdü: {clean_err[:240]}",
                     code="HF_SPACE_ERROR",
                 )
             if current_event == "complete":
@@ -1429,6 +1517,21 @@ def _call_hf_wan_free(
         primary_err = exc
 
     try:
+        return call_hf_wan_first_last(
+            prompt,
+            dur_val,
+            headers,
+            _upload_to_gradio,
+            _resize_for_hf_upload,
+            _parse_gradio_sse_video,
+            start_img=(small_bytes, small_mime),
+            end_img=None,
+            seed=seed,
+            neg_prompt=DEFAULT_NEG_PROMPT,
+        )
+    except (RateLimitError, APIError, requests.RequestException):
+        pass
+    try:
         return _call_hf_wan_r3gm_backup(small_bytes, small_mime, prompt, dur_val, headers, seed=seed)
     except (RateLimitError, APIError, requests.RequestException):
         raise primary_err
@@ -1596,7 +1699,7 @@ def _call_gemini_omni_video(
     if resp.status_code == 429:
         raise APIError(
             "Gemini Omni 1.2 Flash video üretim kotası doldu veya ücretsiz katmanda kapalı (HTTP 429). "
-            "Google AI Studio'da faturalandırmayı (billing) açabilir veya ücretsiz LTX-Video / Wan 2.2 seçebilirsiniz.",
+            "Google AI Studio'da faturalandırmayı (billing) açabilir veya ücretsiz LTX-2.5 Audio / HunyuanVideo 1.5 / Wan 2.2 seçebilirsiniz.",
             code="GEMINI_VIDEO_BILLING",
         )
     if resp.status_code != 200:
@@ -1877,6 +1980,9 @@ def generate_video(
 ) -> dict[str, Any]:
     """Generate, edit (v2v), or extend a video with optional audio and Character Lock consistency."""
     v = vault or Vault()
+    # Seamlessly migrate legacy model IDs from saved sessions/UI state
+    if model_id in ("hf_ltx_free", "hf_ltx23_free"):
+        model_id = "hf_ltx25_free"
     model = VIDEO_MODEL_MAP.get(model_id)
     if not model:
         return {"ok": False, "error": f"Geçersiz video modeli: {model_id}"}
@@ -2033,75 +2139,171 @@ def generate_video(
                     motion_id=motion_key,
                 )
 
-        elif model_id == "hf_ltx_free":
-            if eff_mode == "v2v" and source_video is not None:
-                vid_bytes = _call_hf_ltx_free(
-                    effective_prompt,
-                    ratio_key,
-                    dur_int,
-                    v,
-                    source_video=source_video,
-                    seed=eff_seed,
-                )
-                _reencode_to_resolution(vid_bytes, out_path, target_w, target_h)
-            elif eff_mode == "extend" and source_video is not None:
-                last_frame = _extract_video_frame(source_video, "last")
-                vid_bytes = _call_hf_ltx_free(
-                    effective_prompt,
-                    ratio_key,
-                    dur_int,
-                    v,
-                    start_img=last_frame,
-                    seed=eff_seed,
-                )
-                cont_tmp.write_bytes(vid_bytes)
-                _concat_videos_seamless(source_video, cont_tmp, out_path, target_w, target_h, fps=fps)
-            else:
-                vid_bytes = _call_hf_ltx_free(
-                    effective_prompt,
-                    ratio_key,
-                    dur_int,
-                    v,
-                    start_img=effective_start_img,
-                    seed=eff_seed,
-                )
-                _reencode_to_resolution(vid_bytes, out_path, target_w, target_h)
-            thumb_data_url = ensure_video_thumbnail(out_path)
-
-        elif model_id == "hf_ltx23_free":
+        elif model_id == "hf_ltx25_free":
+            hf_headers = _hf_headers(v)
             if eff_mode == "v2v" and source_video is not None:
                 first_frame = _extract_video_frame(source_video, "first")
-                vid_bytes = _call_hf_ltx23_free(
+                vid_bytes = call_hf_ltx25_free(
                     effective_prompt,
                     ratio_key,
                     dur_int,
-                    v,
+                    hf_headers,
+                    _upload_to_gradio,
+                    _resize_for_hf_upload,
+                    _parse_gradio_sse_video,
                     start_img=first_frame,
                     seed=eff_seed,
                 )
                 _reencode_to_resolution(vid_bytes, out_path, target_w, target_h)
             elif eff_mode == "extend" and source_video is not None:
                 last_frame = _extract_video_frame(source_video, "last")
-                vid_bytes = _call_hf_ltx23_free(
+                vid_bytes = call_hf_ltx25_free(
                     effective_prompt,
                     ratio_key,
                     dur_int,
-                    v,
+                    hf_headers,
+                    _upload_to_gradio,
+                    _resize_for_hf_upload,
+                    _parse_gradio_sse_video,
                     start_img=last_frame,
                     seed=eff_seed,
                 )
                 cont_tmp.write_bytes(vid_bytes)
                 _concat_videos_seamless(source_video, cont_tmp, out_path, target_w, target_h, fps=fps)
             else:
-                vid_bytes = _call_hf_ltx23_free(
+                vid_bytes = call_hf_ltx25_free(
                     effective_prompt,
                     ratio_key,
                     dur_int,
-                    v,
+                    hf_headers,
+                    _upload_to_gradio,
+                    _resize_for_hf_upload,
+                    _parse_gradio_sse_video,
                     start_img=effective_start_img,
                     seed=eff_seed,
                 )
                 _reencode_to_resolution(vid_bytes, out_path, target_w, target_h)
+            thumb_data_url = ensure_video_thumbnail(out_path)
+
+        elif model_id == "hf_hunyuan15_free":
+            hf_headers = _hf_headers(v)
+            kf_fn = lambda pr, rk: _generate_base_keyframe(pr, rk, v, resolution="medium", ref_img=char_img)
+            if eff_mode == "v2v" and source_video is not None:
+                first_frame = _extract_video_frame(source_video, "first")
+                vid_bytes = call_hf_hunyuan15_free(
+                    effective_prompt,
+                    ratio_key,
+                    dur_int,
+                    hf_headers,
+                    _upload_to_gradio,
+                    _resize_for_hf_upload,
+                    _parse_gradio_sse_video,
+                    kf_fn,
+                    start_img=first_frame,
+                    seed=eff_seed,
+                )
+                _reencode_to_resolution(vid_bytes, out_path, target_w, target_h)
+            elif eff_mode == "extend" and source_video is not None:
+                last_frame = _extract_video_frame(source_video, "last")
+                vid_bytes = call_hf_hunyuan15_free(
+                    effective_prompt,
+                    ratio_key,
+                    dur_int,
+                    hf_headers,
+                    _upload_to_gradio,
+                    _resize_for_hf_upload,
+                    _parse_gradio_sse_video,
+                    kf_fn,
+                    start_img=last_frame,
+                    seed=eff_seed,
+                )
+                cont_tmp.write_bytes(vid_bytes)
+                _concat_videos_seamless(source_video, cont_tmp, out_path, target_w, target_h, fps=fps)
+            else:
+                vid_bytes = call_hf_hunyuan15_free(
+                    effective_prompt,
+                    ratio_key,
+                    dur_int,
+                    hf_headers,
+                    _upload_to_gradio,
+                    _resize_for_hf_upload,
+                    _parse_gradio_sse_video,
+                    kf_fn,
+                    start_img=effective_start_img,
+                    seed=eff_seed,
+                )
+                _reencode_to_resolution(vid_bytes, out_path, target_w, target_h)
+            thumb_data_url = ensure_video_thumbnail(out_path)
+
+        elif model_id == "hf_minimax_h3_free":
+            hf_headers = _hf_headers(v)
+            if eff_mode == "v2v" and source_video is not None:
+                first_frame = _extract_video_frame(source_video, "first")
+                vid_bytes = call_hf_minimax_h3_free(
+                    effective_prompt,
+                    ratio_key,
+                    dur_int,
+                    hf_headers,
+                    _upload_to_gradio,
+                    _resize_for_hf_upload,
+                    _parse_gradio_sse_video,
+                    start_img=first_frame,
+                    seed=eff_seed,
+                )
+                _reencode_to_resolution(vid_bytes, out_path, target_w, target_h)
+            elif eff_mode == "extend" and source_video is not None:
+                last_frame = _extract_video_frame(source_video, "last")
+                vid_bytes = call_hf_minimax_h3_free(
+                    effective_prompt,
+                    ratio_key,
+                    dur_int,
+                    hf_headers,
+                    _upload_to_gradio,
+                    _resize_for_hf_upload,
+                    _parse_gradio_sse_video,
+                    start_img=last_frame,
+                    seed=eff_seed,
+                )
+                cont_tmp.write_bytes(vid_bytes)
+                _concat_videos_seamless(source_video, cont_tmp, out_path, target_w, target_h, fps=fps)
+            else:
+                vid_bytes = call_hf_minimax_h3_free(
+                    effective_prompt,
+                    ratio_key,
+                    dur_int,
+                    hf_headers,
+                    _upload_to_gradio,
+                    _resize_for_hf_upload,
+                    _parse_gradio_sse_video,
+                    start_img=effective_start_img,
+                    end_img=end_img if eff_mode == "i2v" else None,
+                    seed=eff_seed,
+                )
+                _reencode_to_resolution(vid_bytes, out_path, target_w, target_h)
+            thumb_data_url = ensure_video_thumbnail(out_path)
+
+        elif model_id in POLLINATIONS_VIDEO_MODELS:
+            if eff_mode in ("i2v", "v2v"):
+                raise APIError(
+                    "Pollinations video motorları şu an Metinden Video (T2V) ve Uzatma modlarını destekler. "
+                    "Fotoğraftan Video için LTX-2.5, MiniMax H3, Wan 2.2, Hareket Motoru veya Kling/Gemini seçebilirsiniz.",
+                    code="UNSUPPORTED_MODE",
+                )
+            vid_bytes = call_pollinations_video(
+                model_id,
+                effective_prompt,
+                ratio_key,
+                dur_int,
+                res_key,
+                api_key or "",
+                generate_audio=bool(generate_audio),
+                seed=eff_seed,
+            )
+            if eff_mode == "extend" and source_video is not None:
+                cont_tmp.write_bytes(vid_bytes)
+                _concat_videos_seamless(source_video, cont_tmp, out_path, target_w, target_h, fps=fps)
+            else:
+                out_path.write_bytes(vid_bytes)
             thumb_data_url = ensure_video_thumbnail(out_path)
 
         elif model_id == "hf_wan_free":
@@ -2134,7 +2336,21 @@ def generate_video(
                 cont_tmp.write_bytes(vid_bytes)
                 _concat_videos_seamless(source_video, cont_tmp, out_path, target_w, target_h, fps=fps)
             else:
-                vid_bytes = _call_hf_wan_free(effective_prompt, ratio_key, dur_int, v, start_img=effective_start_img, seed=eff_seed)
+                if eff_mode == "i2v" and end_img is not None and effective_start_img is not None:
+                    vid_bytes = call_hf_wan_first_last(
+                        effective_prompt,
+                        float(dur_int),
+                        _hf_headers(v),
+                        _upload_to_gradio,
+                        _resize_for_hf_upload,
+                        _parse_gradio_sse_video,
+                        start_img=effective_start_img,
+                        end_img=end_img,
+                        seed=eff_seed,
+                        neg_prompt=DEFAULT_NEG_PROMPT,
+                    )
+                else:
+                    vid_bytes = _call_hf_wan_free(effective_prompt, ratio_key, dur_int, v, start_img=effective_start_img, seed=eff_seed)
                 _reencode_to_resolution(vid_bytes, out_path, target_w, target_h)
             thumb_data_url = ensure_video_thumbnail(out_path)
 

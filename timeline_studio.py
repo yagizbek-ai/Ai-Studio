@@ -20,6 +20,12 @@ from audio_engine import (
     probe_media_info,
 )
 from generators import OUTPUTS_DIR, _slugify
+from timeline_effects_catalog import (
+    TIMELINE_TRANSITIONS,
+    VALID_TRANSITIONS as _VALID_TRANSITIONS,
+    build_clip_effect_filters,
+    get_timeline_transitions,
+)
 from timeline_fx import (
     build_atempo_chain as _fx_atempo_chain,
     build_audio_dsp_filters,
@@ -39,33 +45,11 @@ from youtube_studio import _render_subtitle_overlay
 
 
 VIDEO_EXTS = {".mp4", ".webm", ".mov"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac"}
-
-TIMELINE_TRANSITIONS: list[dict[str, str]] = [
-    {"id": "cut", "label": "Kesme"},
-    {"id": "fade", "label": "Kararma"},
-    {"id": "dissolve", "label": "Eritme"},
-    {"id": "fadeblack", "label": "Siyaha Geçiş"},
-    {"id": "fadewhite", "label": "Beyaza Geçiş"},
-    {"id": "wipeleft", "label": "Sola Silme"},
-    {"id": "wiperight", "label": "Sağa Silme"},
-    {"id": "wipeup", "label": "Yukarı Silme"},
-    {"id": "wipedown", "label": "Aşağı Silme"},
-    {"id": "slideleft", "label": "Sola Kaydır"},
-    {"id": "slideright", "label": "Sağa Kaydır"},
-    {"id": "smoothup", "label": "Yukarı Akış"},
-    {"id": "circleopen", "label": "Daire Açılış"},
-    {"id": "zoomin", "label": "Yakınlaşma"},
-]
-_VALID_TRANSITIONS = {t["id"] for t in TIMELINE_TRANSITIONS}
-
 
 def _subprocess_flags() -> int:
     return int(getattr(subprocess, "CREATE_NO_WINDOW", 0)) if sys.platform == "win32" else 0
-
-
-def get_timeline_transitions() -> list[dict[str, str]]:
-    return [dict(t) for t in TIMELINE_TRANSITIONS]
 
 
 def _validate_output_media(path_str: str, allowed_exts: set[str]) -> Path:
@@ -254,6 +238,123 @@ def _normalize_timeline_clip(
     return float(probe_media_info(out_path).get("duration") or out_dur)
 
 
+def _normalize_timeline_image(
+    src: Path,
+    out_path: Path,
+    target_w: int,
+    target_h: int,
+    *,
+    duration: float,
+    fps: int = 24,
+    clip_cfg: dict[str, Any] | None = None,
+) -> float:
+    """Render a still photo into a normalized H.264/AAC clip with custom FX, sizing, and optional motion."""
+    ffmpeg_exe = _get_ffmpeg_exe()
+    out_dur = max(0.3, min(60.0, float(duration or 4.0)))
+    total_frames = max(2, int(round(out_dur * fps)))
+    even_w = target_w if target_w % 2 == 0 else target_w + 1
+    even_h = target_h if target_h % 2 == 0 else target_h + 1
+    cfg = clip_cfg if isinstance(clip_cfg, dict) else {}
+    motion = str(cfg.get("photo_motion") or "none").strip().lower()
+    has_motion = motion in ("zoom_in", "zoom_out", "pan_left", "pan_right")
+    vfx_parts = build_video_fx_filters(
+        cfg,
+        even_w,
+        even_h,
+        out_dur,
+        include_effects=not has_motion,
+    )
+    eff_parts = build_clip_effect_filters(cfg, even_w, even_h, out_dur) if has_motion else []
+    if motion in ("zoom_in", "zoom_out"):
+        if motion == "zoom_in":
+            z_expr = f"1+0.16*min(1\\,on/{max(1, total_frames - 1)})"
+        else:
+            z_expr = f"1.16-0.16*min(1\\,on/{max(1, total_frames - 1)})"
+        # Apply base FX once on single still frame, then smooth zoompan generates total_frames
+        base_vfx = [p for p in vfx_parts if not p.startswith("fade=")]
+        fade_vfx = [p for p in vfx_parts if p.startswith("fade=")]
+        post_parts = eff_parts + fade_vfx
+        post_str = ("," + ",".join(post_parts)) if post_parts else ""
+        vf = (
+            f"[0:v]{','.join(base_vfx)},setsar=1,"
+            f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+            f"d={total_frames}:s={even_w}x{even_h}:fps={fps}{post_str},"
+            f"format=yuv420p[vout]"
+        )
+        cmd = [ffmpeg_exe, "-y", "-i", str(src)]
+    else:
+        motion_tail = ""
+        if motion == "pan_left":
+            pw = int(round(even_w * 1.16))
+            ph = int(round(even_h * 1.16))
+            pw += pw % 2
+            ph += ph % 2
+            motion_tail = (
+                f",scale={pw}:{ph}:flags=lanczos,"
+                f"crop={even_w}:{even_h}:(iw-{even_w})*(1-min(1\\,t/{out_dur:.3f})):(ih-{even_h})/2"
+            )
+        elif motion == "pan_right":
+            pw = int(round(even_w * 1.16))
+            ph = int(round(even_h * 1.16))
+            pw += pw % 2
+            ph += ph % 2
+            motion_tail = (
+                f",scale={pw}:{ph}:flags=lanczos,"
+                f"crop={even_w}:{even_h}:(iw-{even_w})*min(1\\,t/{out_dur:.3f}):(ih-{even_h})/2"
+            )
+        base_vfx = [p for p in vfx_parts if not p.startswith("fade=")] if has_motion else vfx_parts
+        fade_vfx = [p for p in vfx_parts if p.startswith("fade=")] if has_motion else []
+        post_parts = eff_parts + fade_vfx
+        post_str = ("," + ",".join(post_parts)) if post_parts else ""
+        vf = f"[0:v]{','.join(base_vfx)}{motion_tail}{post_str},setsar=1,fps={fps},format=yuv420p[vout]"
+        cmd = [ffmpeg_exe, "-y", "-loop", "1", "-framerate", str(fps), "-t", f"{out_dur:.3f}", "-i", str(src)]
+
+    cmd += [
+        "-f",
+        "lavfi",
+        "-t",
+        f"{out_dur:.3f}",
+        "-i",
+        "anullsrc=r=44100:cl=stereo",
+        "-filter_complex",
+        f"{vf};[1:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{out_dur:.3f}[aout]",
+        "-map",
+        "[vout]",
+        "-map",
+        "[aout]",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "fast",
+        "-crf",
+        "20",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+        "-movflags",
+        "+faststart",
+        str(out_path),
+    ]
+    proc = subprocess.run(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        timeout=180,
+        creationflags=_subprocess_flags(),
+    )
+    if proc.returncode != 0 or not out_path.is_file():
+        err_txt = proc.stderr.decode("utf-8", errors="ignore").strip()[-240:]
+        raise RuntimeError(f"Fotoğraf klip hazırlama hatası: {err_txt}")
+    return float(probe_media_info(out_path).get("duration") or out_dur)
+
+
 def _combine_two_clips(
     clip_a: Path,
     dur_a: float,
@@ -269,10 +370,10 @@ def _combine_two_clips(
     if tr not in _VALID_TRANSITIONS:
         tr = "cut"
 
-    tdur = max(0.2, min(1.5, float(transition_dur or 0.5)))
-    tdur = min(tdur, max(0.15, min(dur_a, dur_b) * 0.42))
+    tdur = max(0.15, min(2.0, float(transition_dur or 0.5)))
+    tdur = min(tdur, max(0.15, min(dur_a, dur_b) * 0.45))
 
-    if tr == "cut" or tdur < 0.16:
+    if tr == "cut" or tdur < 0.14:
         fc = "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[vout][aout]"
         est_dur = dur_a + dur_b
     else:
@@ -362,19 +463,32 @@ def render_timeline(
             norm_clips: list[tuple[Path, float, str, float]] = []
 
             for idx, item in enumerate(clips):
-                src = _validate_output_media(str(item.get("video_path") or ""), VIDEO_EXTS)
+                raw_media = str(item.get("video_path") or item.get("image_path") or "")
+                src = _validate_output_media(raw_media, VIDEO_EXTS | IMAGE_EXTS)
                 norm_p = tmp_dir / f"norm_{idx:02d}.mp4"
-                dur = _normalize_timeline_clip(
-                    src,
-                    norm_p,
-                    even_w,
-                    even_h,
-                    start_sec=float(item.get("start_sec") or 0.0),
-                    end_sec=float(item.get("end_sec") or 0.0),
-                    speed=float(item.get("speed") or 1.0),
-                    volume=float(item.get("volume") if item.get("volume") is not None else 1.0),
-                    clip_cfg=item,
-                )
+                is_img = src.suffix.lower() in IMAGE_EXTS or str(item.get("media_type") or "").lower() == "image"
+                if is_img:
+                    img_span = float(item.get("end_sec") or item.get("duration") or 4.0) - float(item.get("start_sec") or 0.0)
+                    dur = _normalize_timeline_image(
+                        src,
+                        norm_p,
+                        even_w,
+                        even_h,
+                        duration=max(0.3, img_span),
+                        clip_cfg=item,
+                    )
+                else:
+                    dur = _normalize_timeline_clip(
+                        src,
+                        norm_p,
+                        even_w,
+                        even_h,
+                        start_sec=float(item.get("start_sec") or 0.0),
+                        end_sec=float(item.get("end_sec") or 0.0),
+                        speed=float(item.get("speed") or 1.0),
+                        volume=float(item.get("volume") if item.get("volume") is not None else 1.0),
+                        clip_cfg=item,
+                    )
                 tr = str(item.get("transition") or "cut")
                 tr_dur = float(item.get("transition_dur") or 0.5)
                 norm_clips.append((norm_p, dur, tr, tr_dur))
@@ -492,6 +606,8 @@ def render_timeline(
                     continue
                 src_a = _validate_output_media(raw_ap, VIDEO_EXTS | AUDIO_EXTS)
                 ainfo = probe_media_info(src_a)
+                if not ainfo.get("has_audio"):
+                    continue
                 src_dur = float(ainfo.get("duration") or 0.0)
                 st = max(0.0, float(tr.get("start_sec") or 0.0))
                 en_raw = float(tr.get("end_sec") or 0.0)

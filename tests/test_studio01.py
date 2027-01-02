@@ -757,6 +757,237 @@ class Studio01Tests(unittest.TestCase):
         self.assertEqual((info["width"], info["height"]), (1280, 720))
         self.assertGreater(info["duration"], 2.4)
 
+    def test_new_video_providers_and_pollinations_key(self) -> None:
+        from unittest.mock import MagicMock, patch
+        import vault as vault_mod
+        import video_providers
+
+        self.assertIn("pollinations", vault_mod.PROVIDERS)
+        store: dict[str, str] = {}
+
+        class FakeVault:
+            def get_raw_key(self, provider: str) -> str | None:
+                return store.get(provider)
+
+        fv = FakeVault()
+        models_before = {m["id"]: m for m in video_generators.get_video_models(fv)}  # type: ignore[arg-type]
+        for expected in (
+            "hf_ltx25_free",
+            "hf_hunyuan15_free",
+            "hf_minimax_h3_free",
+            "hf_wan_free",
+            "pol_wan22_fast",
+            "pol_happywan",
+            "pol_ltx25_fast",
+            "pol_seedance_fast",
+            "pol_veo31_fast",
+        ):
+            self.assertIn(expected, models_before)
+        self.assertFalse(models_before["pol_wan22_fast"]["enabled"])
+
+        store["pollinations"] = "sk_test_123456"
+        models_after = {m["id"]: m for m in video_generators.get_video_models(fv)}  # type: ignore[arg-type]
+        self.assertTrue(models_after["pol_wan22_fast"]["enabled"])
+        self.assertTrue(models_after["pol_happywan"]["has_audio"])
+
+        # Pollinations video 402 -> BALANCE_EXHAUSTED, 200 -> MP4 bytes
+        r402 = MagicMock()
+        r402.status_code = 402
+        r402.text = '{"error":"insufficient pollen"}'
+        r402.headers = {"Content-Type": "application/json"}
+        with patch("video_providers.requests.get", return_value=r402):
+            with self.assertRaises(generators.APIError) as ctx:
+                video_providers.call_pollinations_video(
+                    "pol_wan22_fast", "red car", "16:9", 5, "720p", "sk_test_123456"
+                )
+        self.assertEqual(ctx.exception.code, "BALANCE_EXHAUSTED")
+
+        r200 = MagicMock()
+        r200.status_code = 200
+        r200.headers = {"Content-Type": "video/mp4"}
+        r200.content = b"\x00\x00\x00\x18ftypmp42" + b"x" * 2048
+        with patch("video_providers.requests.get", return_value=r200) as mock_get:
+            vid = video_providers.call_pollinations_video(
+                "pol_happywan", "ocean sunset", "9:16", 5, "720p", "sk_test_123456", generate_audio=True, seed=7
+            )
+        self.assertGreater(len(vid), 1024)
+        called_url = mock_get.call_args.args[0]
+        called_kw = mock_get.call_args.kwargs
+        self.assertTrue(called_url.startswith("https://gen.pollinations.ai/video/"))
+        self.assertEqual(called_kw["headers"]["Authorization"], "Bearer sk_test_123456")
+        self.assertEqual(called_kw["params"]["model"], "alibaba/happywan")
+        self.assertEqual(called_kw["params"]["audio"], "true")
+
+        # test_provider_connection("pollinations") checks /account/key + /account/balance
+        rk = MagicMock(status_code=200)
+        rk.json.return_value = {"valid": True}
+        rb = MagicMock(status_code=200)
+        rb.json.return_value = {"balance": 12.5}
+        with patch("generators.requests.get", side_effect=[rk, rb]):
+            ok_t = generators.test_provider_connection("pollinations", fv)  # type: ignore[arg-type]
+        self.assertTrue(ok_t["ok"])
+        self.assertIn("12.50 Pollen", ok_t["message"])
+
+        # Gradio v5 JSON ZeroGPU error extraction -> HF_ZEROGPU_LIMIT
+        fake_sse = MagicMock()
+        fake_sse.iter_lines.return_value = [
+            "event: error",
+            'data: {"error": "You have exceeded your ZeroGPU runs limit.", "title": "ZeroGPU quota exceeded"}',
+        ]
+        with self.assertRaises(generators.RateLimitError) as rctx:
+            video_generators._parse_gradio_sse_video(fake_sse, "https://lightricks-ltx-2-5.hf.space")
+        self.assertEqual(rctx.exception.code, "HF_ZEROGPU_LIMIT")
+
+    def test_timeline_photo_clips_custom_sizing_and_extracted_audio(self) -> None:
+        img = self._make_sample_image("_unittest_tl_photo.png", bg=(18, 42, 72), fg=(56, 189, 248))
+        vid_silent = self._make_sample_video("_unittest_tl_silent.mp4", bg=(60, 28, 28), duration=2)
+        mus = audio_studio.generate_music(engine_id="local_music", ambient_id="lofi_pulse", duration=3)
+        self.assertTrue(mus["ok"], mus)
+        mus_p = Path(mus["abs_path"])
+        self._created_files.append(mus_p)
+
+        # Build a video WITH real audio track inside outputs/videos/ to simulate extracted video audio
+        vid_with_audio = video_generators.VIDEOS_DIR / "_unittest_tl_av.mp4"
+        video_generators.VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+        self._created_files.append(vid_with_audio)
+        audio_engine.mix_audio_into_video(vid_silent, vid_with_audio, music_path=mus_p)
+        self.assertTrue(audio_engine.probe_media_info(vid_with_audio)["has_audio"])
+
+        res = timeline_studio.render_timeline(
+            clips=[
+                {
+                    "media_type": "image",
+                    "video_path": str(img),
+                    "start_sec": 0,
+                    "end_sec": 2.0,
+                    "fit_mode": "custom",
+                    "scale_x": 65,
+                    "scale_y": 55,
+                    "pos_x": 20,
+                    "pos_y": -15,
+                    "bg_color": "#0F172A",
+                    "opacity": 85,
+                    "photo_motion": "zoom_in",
+                    "filter_preset": "cinematic",
+                    "transition": "dissolve",
+                    "transition_dur": 0.3,
+                },
+                {
+                    "video_path": str(vid_with_audio),
+                    "start_sec": 0,
+                    "end_sec": 2.0,
+                    "volume": 0.0,
+                    "muted": True,
+                    "transition": "cut",
+                },
+            ],
+            audio_tracks=[
+                {
+                    "audio_path": str(vid_with_audio),
+                    "start_sec": 0.0,
+                    "end_sec": 2.0,
+                    "offset_sec": 0.0,
+                    "volume": 1.0,
+                    "speed": 1.0,
+                },
+                {
+                    "audio_path": str(vid_silent),
+                    "start_sec": 0.0,
+                    "end_sec": 2.0,
+                    "offset_sec": 1.0,
+                    "volume": 1.0,
+                    "speed": 1.0,
+                },
+            ],
+            aspect_ratio="16:9",
+            resolution="720p",
+            title="unittest_photo_ext_audio",
+        )
+        self.assertTrue(res["ok"], res)
+        out_p = Path(res["abs_path"])
+        self._created_files.append(out_p)
+        info = audio_engine.probe_media_info(out_p)
+        self.assertTrue(info["has_audio"])
+        self.assertEqual((info["width"], info["height"]), (1280, 720))
+        self.assertGreater(info["duration"], 3.0)
+        # Silent .mp4 extracted track must be skipped gracefully
+        self.assertEqual(res["audio_track_count"], 1)
+
+    def test_timeline_effects_catalog_and_video_photo_transitions(self) -> None:
+        import subprocess
+        import timeline_effects_catalog as fxcat
+        import timeline_fx
+
+        transitions = fxcat.get_timeline_transitions()
+        effects = fxcat.get_effect_presets()
+        self.assertGreaterEqual(len(transitions), 30)
+        self.assertGreaterEqual(len(effects), 16)
+        presets = timeline_fx.get_fx_presets()
+        self.assertIn("effects", presets)
+        self.assertEqual(len(presets["effects"]), len(effects))
+        self.assertIn("transition_categories", presets)
+        self.assertIn("effect_categories", presets)
+
+        # Verify remaining dynamic/stylized FFmpeg effect filters execute cleanly
+        ff = video_generators._get_ffmpeg_exe()
+        for fx_id in ("camera_shake", "flash_pulse", "beat_pulse", "breath_vignette", "pixel_art", "sketch_edge", "cyber_neon", "thermal", "negative", "sepia_old", "dream_glow", "soft_vignette", "film_grain"):
+            flts = fxcat.build_clip_effect_filters({"effect_preset": fx_id, "effect_intensity": 0.75}, 320, 180, 1.0)
+            self.assertTrue(flts, fx_id)
+            proc = subprocess.run(
+                [ff, "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10:duration=0.6", "-vf", ",".join(flts), "-f", "null", "-"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                timeout=30,
+            )
+            self.assertEqual(proc.returncode, 0, f"{fx_id} failed: {proc.stderr.decode('utf-8', 'ignore')[-200:]}")
+
+        # End-to-end Video -> Photo -> Video timeline with transitions + effects
+        vid1 = self._make_sample_video("_unittest_fx_v1.mp4", bg=(24, 30, 52), duration=2)
+        img2 = self._make_sample_image("_unittest_fx_p2.png", bg=(18, 42, 72), fg=(234, 90, 28))
+        vid3 = self._make_sample_video("_unittest_fx_v3.mp4", bg=(40, 26, 20), duration=2)
+        res = timeline_studio.render_timeline(
+            clips=[
+                {
+                    "video_path": str(vid1),
+                    "start_sec": 0,
+                    "end_sec": 1.6,
+                    "effect_preset": "rgb_split",
+                    "effect_intensity": 0.7,
+                    "transition": "circleopen",
+                    "transition_dur": 0.4,
+                },
+                {
+                    "media_type": "image",
+                    "video_path": str(img2),
+                    "start_sec": 0,
+                    "end_sec": 1.6,
+                    "photo_motion": "zoom_in",
+                    "effect_preset": "vhs_retro",
+                    "effect_intensity": 0.65,
+                    "transition": "hblur",
+                    "transition_dur": 0.4,
+                },
+                {
+                    "video_path": str(vid3),
+                    "start_sec": 0,
+                    "end_sec": 1.6,
+                    "effect_preset": "letterbox",
+                    "effect_intensity": 0.8,
+                    "transition": "cut",
+                },
+            ],
+            aspect_ratio="16:9",
+            resolution="720p",
+            title="unittest_fx_v2p2v",
+        )
+        self.assertTrue(res["ok"], res)
+        out_p = Path(res["abs_path"])
+        self._created_files.append(out_p)
+        self.assertTrue(out_p.is_file())
+        info = audio_engine.probe_media_info(out_p)
+        self.assertEqual((info["width"], info["height"]), (1280, 720))
+        self.assertGreater(info["duration"], 2.0)
+
     def test_ui_contracts_and_i18n(self) -> None:
         html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
         pro_js = (ROOT / "ui" / "pro_studio.js").read_text(encoding="utf-8")
@@ -765,12 +996,35 @@ class Studio01Tests(unittest.TestCase):
         yt_js = (ROOT / "ui" / "youtube_scenes.js").read_text(encoding="utf-8")
         insp_js = (ROOT / "ui" / "timeline_inspector.js").read_text(encoding="utf-8")
         cap_js = (ROOT / "ui" / "timeline_capcut.js").read_text(encoding="utf-8")
+        lay_js = (ROOT / "ui" / "timeline_layout.js").read_text(encoding="utf-8")
+        dir_js = (ROOT / "ui" / "timeline_direct.js").read_text(encoding="utf-8")
+        amix_js = (ROOT / "ui" / "timeline_audio_mix.js").read_text(encoding="utf-8")
+        tph_js = (ROOT / "ui" / "timeline_photos.js").read_text(encoding="utf-8")
+        tfx_js = (ROOT / "ui" / "timeline_effects.js").read_text(encoding="utf-8")
+        sc_js = (ROOT / "ui" / "timeline_shortcuts.js").read_text(encoding="utf-8")
 
-        # 0. Welcome v2, quality disclaimer presence, and removed 3D/Game placeholder tabs
+        # 0. Welcome v2, quality disclaimer, removed 3D/Game tabs, and modular layout/direct/shortcuts/photo IDs
         self.assertIn("studio01_welcome_dismissed_v2", html)
         self.assertIn("notice.qualityDesc", html)
         for removed in ('id="tab-3d"', 'id="tab-game"', 'data-tab="3d"', 'data-tab="game"'):
             self.assertNotIn(removed, html)
+        for required_id in (
+            'id="tl-split-left"',
+            'id="tl-split-inspector"',
+            'id="tl-split-board"',
+            'id="tl-layout-menu"',
+            'id="tl-direct-stage"',
+            'id="tl-direct-v1"',
+            'id="tl-direct-t1"',
+            'id="tl-direct-audio"',
+            'id="btn-tl-shortcuts"',
+            'id="tl-shortcuts-modal"',
+            'id="tl-preview-image"',
+            'id="btn-tl-bin-photos"',
+            'id="tl-photo-bin-body"',
+            'id="tl-photo-bin"',
+        ):
+            self.assertIn(required_id, html)
 
         # 1. TR / EN i18n parity
         m_tr = re.search(r"tr:\s*\{(.*?)\n\s*\},\s*\n\s*en:\s*\{", html, re.S)
@@ -787,7 +1041,7 @@ class Studio01Tests(unittest.TestCase):
         api_methods = {n for n in dir(app_main.StudioAPI) if not n.startswith("_")}
         called_index = set(re.findall(r"state\.api\.([a-zA-Z0-9_]+)\s*\(", html))
         all_called = set(called_index)
-        for src in (pro_js, audio_js, cf_js, yt_js, insp_js, cap_js):
+        for src in (pro_js, audio_js, cf_js, yt_js, insp_js, cap_js, lay_js, dir_js, amix_js, tph_js, tfx_js, sc_js):
             all_called |= set(re.findall(r"bridge\.([a-zA-Z0-9_]+)\s*\(", src))
         missing_api = all_called - api_methods
         self.assertEqual(missing_api, set(), f"Missing StudioAPI methods: {missing_api}")
@@ -795,7 +1049,7 @@ class Studio01Tests(unittest.TestCase):
         # 3. All static $('id') referenced in HTML and JS files exist in DOM
         dom_ids = set(re.findall(r'\bid="([^"]+)"', html))
         ref_ids = set(re.findall(r"\$\('([^']+)'\)", html))
-        for src in (pro_js, audio_js, cf_js, yt_js, insp_js, cap_js):
+        for src in (pro_js, audio_js, cf_js, yt_js, insp_js, cap_js, lay_js, dir_js, amix_js, tph_js, tfx_js, sc_js):
             ref_ids |= set(re.findall(r"\$\('([^']+)'\)", src))
         missing_ids = ref_ids - dom_ids
         self.assertEqual(missing_ids, set(), f"Missing DOM IDs: {missing_ids}")
@@ -855,6 +1109,12 @@ class Studio01Tests(unittest.TestCase):
             ("youtube_scenes.js", yt_js),
             ("timeline_inspector.js", insp_js),
             ("timeline_capcut.js", cap_js),
+            ("timeline_layout.js", lay_js),
+            ("timeline_direct.js", dir_js),
+            ("timeline_audio_mix.js", amix_js),
+            ("timeline_photos.js", tph_js),
+            ("timeline_effects.js", tfx_js),
+            ("timeline_shortcuts.js", sc_js),
         ):
             stripped = _strip_js(src)
             self.assertEqual(stripped.count("{"), stripped.count("}"), f"Unbalanced {{}} in {fname}")

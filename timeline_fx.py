@@ -7,6 +7,13 @@ import textwrap
 from pathlib import Path
 from typing import Any
 
+from timeline_effects_catalog import (
+    EFFECT_CATEGORIES,
+    TRANSITION_CATEGORIES,
+    build_clip_effect_filters,
+    get_effect_presets,
+)
+
 
 VIDEO_FILTER_PRESETS: list[dict[str, str]] = [
     {"id": "none", "label": "Doğal", "label_en": "Original", "filter": ""},
@@ -78,6 +85,13 @@ _REVERB_MAP = {p["id"]: p["filter"] for p in AUDIO_REVERB_PRESETS}
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
+def _sanitize_hex_color(raw: Any, default: str = "#111111") -> str:
+    txt = str(raw or "").strip()
+    if _HEX_COLOR_RE.match(txt):
+        return txt.upper()
+    return default
+
+
 def get_fx_presets() -> dict[str, list[dict[str, str]]]:
     return {
         "filters": [
@@ -89,6 +103,9 @@ def get_fx_presets() -> dict[str, list[dict[str, str]]]:
             {"id": r["id"], "label": r["label"], "label_en": r["label_en"]}
             for r in AUDIO_REVERB_PRESETS
         ],
+        "effects": get_effect_presets(),
+        "effect_categories": [dict(c) for c in EFFECT_CATEGORIES],
+        "transition_categories": [dict(c) for c in TRANSITION_CATEGORIES],
     }
 
 
@@ -126,6 +143,8 @@ def build_video_fx_filters(
     target_w: int,
     target_h: int,
     out_dur: float,
+    *,
+    include_effects: bool = True,
 ) -> list[str]:
     """Build deterministic FFmpeg video filters (transform, color, effects, fades)."""
     cfg = item if isinstance(item, dict) else {}
@@ -133,25 +152,57 @@ def build_video_fx_filters(
     even_h = _even(target_h)
     filters: list[str] = []
 
-    # Transform: Zoom & Pan + base fit-crop
-    zoom = _clamp(cfg.get("zoom"), 1.0, 2.5, 1.0)
-    pan_x = _clamp(cfg.get("pan_x"), -100.0, 100.0, 0.0)
-    pan_y = _clamp(cfg.get("pan_y"), -100.0, 100.0, 0.0)
-    if zoom > 1.01:
-        zw = max(even_w, _even(even_w * zoom))
-        zh = max(even_h, _even(even_h * zoom))
-        cx = int(round(((zw - even_w) / 2.0) * (1.0 + pan_x / 100.0)))
-        cy = int(round(((zh - even_h) / 2.0) * (1.0 + pan_y / 100.0)))
-        cx = max(0, min(zw - even_w, cx))
-        cy = max(0, min(zh - even_h, cy))
-        filters.append(
-            f"scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=lanczos,"
-            f"crop={zw}:{zh},crop={even_w}:{even_h}:{cx}:{cy}"
-        )
+    # Transform: Fit mode (cover / contain / custom), independent scale X/Y, zoom, pos X/Y, bg color
+    fit_mode = str(cfg.get("fit_mode") or "cover").strip().lower()
+    if fit_mode not in ("cover", "contain", "custom"):
+        fit_mode = "cover"
+    scale_x = _clamp(cfg.get("scale_x"), 10.0, 300.0, 100.0) / 100.0
+    scale_y = _clamp(cfg.get("scale_y"), 10.0, 300.0, 100.0) / 100.0
+    zoom = _clamp(cfg.get("zoom"), 0.25, 3.0, 1.0)
+    raw_px = cfg.get("pos_x") if cfg.get("pos_x") is not None else cfg.get("pan_x")
+    raw_py = cfg.get("pos_y") if cfg.get("pos_y") is not None else cfg.get("pan_y")
+    pos_x = _clamp(raw_px, -100.0, 100.0, 0.0)
+    pos_y = _clamp(raw_py, -100.0, 100.0, 0.0)
+    bg_hex = _sanitize_hex_color(cfg.get("bg_color"), "#111111")
+    opacity = _clamp(cfg.get("opacity"), 0.0, 100.0, 100.0) / 100.0
+
+    eff_sx = scale_x * zoom
+    eff_sy = scale_y * zoom
+    bw = max(16, _even(even_w * eff_sx))
+    bh = max(16, _even(even_h * eff_sy))
+
+    if fit_mode == "custom" or abs(scale_x - scale_y) > 0.01:
+        filters.append(f"scale={bw}:{bh}:flags=lanczos")
+    elif fit_mode == "contain":
+        filters.append(f"scale={bw}:{bh}:force_original_aspect_ratio=decrease:flags=lanczos")
     else:
         filters.append(
-            f"scale={even_w}:{even_h}:force_original_aspect_ratio=increase:flags=lanczos,"
-            f"crop={even_w}:{even_h}"
+            f"scale={bw}:{bh}:force_original_aspect_ratio=increase:flags=lanczos,"
+            f"crop={bw}:{bh}"
+        )
+
+    needs_place = (
+        fit_mode != "cover"
+        or abs(eff_sx - 1.0) > 0.01
+        or abs(eff_sy - 1.0) > 0.01
+        or abs(pos_x) > 0.5
+        or abs(pos_y) > 0.5
+    )
+    if needs_place:
+        px_f = 0.5 + pos_x / 200.0
+        py_f = 0.5 + pos_y / 200.0
+        cx_f = 0.5 - pos_x / 200.0
+        cy_f = 0.5 - pos_y / 200.0
+        filters.append(
+            f"pad=max(iw\\,{even_w}):max(ih\\,{even_h}):"
+            f"max(0\\,min(ow-iw\\,(ow-iw)*{px_f:.3f})):"
+            f"max(0\\,min(oh-ih\\,(oh-ih)*{py_f:.3f})):"
+            f"color=0x{bg_hex[1:]}"
+        )
+        filters.append(
+            f"crop={even_w}:{even_h}:"
+            f"max(0\\,min(iw-{even_w}\\,(iw-{even_w})*{cx_f:.3f})):"
+            f"max(0\\,min(ih-{even_h}\\,(ih-{even_h})*{cy_f:.3f}))"
         )
 
     # Rotation (0 / 90 / 180 / 270) keeping output frame exact target_w x target_h
@@ -217,6 +268,23 @@ def build_video_fx_filters(
     if vig > 0.03:
         angle = 0.2 + vig * 0.9
         filters.append(f"vignette=angle={angle:.3f}")
+
+    # Clip visual effect preset (applied before opacity/fades when enabled)
+    if include_effects:
+        filters.extend(build_clip_effect_filters(cfg, even_w, even_h, out_dur))
+
+    # Linear alpha blend over background color when opacity < 99%
+    if opacity < 0.99:
+        br_bg = int(bg_hex[1:3], 16)
+        gg_bg = int(bg_hex[3:5], 16)
+        bb_bg = int(bg_hex[5:7], 16)
+        inv = 1.0 - opacity
+        filters.append(
+            f"format=rgb24,lutrgb="
+            f"r='val*{opacity:.3f}+{br_bg}*{inv:.3f}':"
+            f"g='val*{opacity:.3f}+{gg_bg}*{inv:.3f}':"
+            f"b='val*{opacity:.3f}+{bb_bg}*{inv:.3f}'"
+        )
 
     # Video fade in / fade out
     fin = _clamp(cfg.get("fade_in"), 0.0, 3.0, 0.0)

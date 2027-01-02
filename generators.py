@@ -696,16 +696,30 @@ def get_models(vault: Vault) -> list[dict[str, Any]]:
     return models
 
 
-def _call_pollinations(prompt: str, width: int, height: int) -> tuple[bytes, str]:
+def _call_pollinations(
+    prompt: str,
+    width: int,
+    height: int,
+    api_key: str = "",
+) -> tuple[bytes, str]:
     seed = random.randint(1, 2_147_483_647)
     encoded_prompt = quote(prompt, safe="")
-    url = (
-        f"https://image.pollinations.ai/prompt/{encoded_prompt}"
-        f"?width={width}&height={height}&model=flux&nologo=true&seed={seed}"
-    )
+    key = (api_key or "").strip()
+    headers = {"User-Agent": USER_AGENT}
+    if key:
+        url = (
+            f"https://gen.pollinations.ai/image/{encoded_prompt}"
+            f"?width={width}&height={height}&model=flux&seed={seed}"
+        )
+        headers["Authorization"] = f"Bearer {key}"
+    else:
+        url = (
+            f"https://image.pollinations.ai/prompt/{encoded_prompt}"
+            f"?width={width}&height={height}&model=flux&nologo=true&seed={seed}"
+        )
     resp = requests.get(
         url,
-        headers={"User-Agent": USER_AGENT},
+        headers=headers,
         timeout=REQUEST_TIMEOUT,
     )
     if resp.status_code == 503:
@@ -714,7 +728,7 @@ def _call_pollinations(prompt: str, width: int, height: int) -> tuple[bytes, str
             time.sleep(wait)
             resp = requests.get(
                 url,
-                headers={"User-Agent": USER_AGENT},
+                headers=headers,
                 timeout=REQUEST_TIMEOUT,
             )
         if resp.status_code == 503:
@@ -805,7 +819,7 @@ def _call_cloudflare_flux(
                     pass
                 raise RateLimitError(
                     _extract_error(resp)
-                    or "Cloudflare Workers AI günlük 10.000 Neurons ücretsiz kotasına ulaşıldı.",
+                    or "Ortak ücretsiz Cloudflare havuzu günlük limitine ulaştı (00:00 UTC sıfırlanır). Kendi ücretsiz Cloudflare hesabınızı bağlayarak kişisel 10.000 Neurons/gün kotaya geçebilirsiniz.",
                     retry_after=wait,
                     code=jcode,
                 )
@@ -848,7 +862,7 @@ def _call_cloudflare_flux(
                 else "HTTP_429"
             )
             raise RateLimitError(
-                "Cloudflare Workers AI günlük 10.000 Neurons ücretsiz kotası veya hız limiti doldu (HTTP 429).",
+                "Kişisel Cloudflare Workers AI günlük 10.000 Neurons kotası veya hız limiti doldu (HTTP 429).",
                 retry_after=wait,
                 code=err_code,
             )
@@ -1390,7 +1404,10 @@ def generate_image(
     try:
         if model_id == "pollinations":
             img_bytes, content_type = _call_pollinations(
-                effective_prompt, req_width, req_height
+                effective_prompt,
+                req_width,
+                req_height,
+                api_key=vault.get_raw_key("pollinations") or "",
             )
         elif model_id == "cloudflare_flux":
             img_bytes, content_type = _call_cloudflare_flux(
@@ -1723,6 +1740,48 @@ def test_provider_connection(provider: str, vault: Vault) -> dict[str, Any]:
             return {
                 "ok": False,
                 "message": f"Doğrulama başarısız (HTTP {resp.status_code}).",
+            }
+
+        if provider == "pollinations":
+            resp = requests.get(
+                "https://gen.pollinations.ai/account/key",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "User-Agent": USER_AGENT,
+                },
+                timeout=TEST_TIMEOUT,
+            )
+            if resp.status_code == 200:
+                try:
+                    key_info = resp.json()
+                except ValueError:
+                    key_info = {}
+                if key_info.get("valid") is False:
+                    return {
+                        "ok": False,
+                        "message": "Doğrulama başarısız: geçersiz Pollinations anahtarı.",
+                    }
+                bal_txt = ""
+                try:
+                    bal_r = requests.get(
+                        "https://gen.pollinations.ai/account/balance",
+                        headers={
+                            "Authorization": f"Bearer {api_key}",
+                            "User-Agent": USER_AGENT,
+                        },
+                        timeout=6,
+                    )
+                    if bal_r.status_code == 200:
+                        bal_j = bal_r.json()
+                        val = bal_j.get("balance")
+                        if val is not None:
+                            bal_txt = f" · {float(val):.2f} Pollen"
+                except (requests.RequestException, ValueError, TypeError):
+                    pass
+                return {"ok": True, "message": f"Bağlantı başarılı (Pollinations aktif{bal_txt})."}
+            return {
+                "ok": False,
+                "message": f"Doğrulama başarısız (HTTP {resp.status_code}). 'sk_' ile başlayan Secret Key kullanın.",
             }
 
         if provider == "kling":

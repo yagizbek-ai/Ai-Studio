@@ -32,6 +32,7 @@
     };
   </script>
   <link rel="stylesheet" href="timeline_capcut.css" />
+  <link rel="stylesheet" href="timeline_layout.css" />
   <style>
     :root {
       color-scheme: dark;
@@ -579,10 +580,10 @@
         type="button"
         id="header-cf-pill"
         class="hidden md:inline-flex items-center gap-1.5 font-mono text-[10px] text-muted hover:text-ink hover:border-accent border border-line bg-bg px-2 py-0.5 uppercase tracking-wider cursor-pointer transition-colors"
-        title="Cloudflare günlük ücretsiz kota ve BYOK maliyet özeti"
+        title="Günlük ücretsiz fotoğraf kotası (10/gün) ve BYOK maliyet özeti"
       >
         <span id="header-cf-dot" class="w-1.5 h-1.5 bg-[#22C55E]"></span>
-        <span id="header-cf-label">CF 0/10K</span>
+        <span id="header-cf-label">ÜCRETSİZ 0/10</span>
       </button>
       <button
         type="button"
@@ -590,7 +591,7 @@
         class="hidden sm:inline-flex items-center gap-1.5 font-mono text-[10px] text-muted hover:text-ink hover:border-accent border border-line bg-bg px-2 py-0.5 uppercase tracking-wider cursor-pointer transition-colors"
       >
         <span id="header-keys-dot" class="w-1.5 h-1.5 bg-[#555555]"></span>
-        <span id="header-keys-label">0/5 API</span>
+        <span id="header-keys-label">0/6 API</span>
       </button>
       <div id="lang-switch" class="flex items-center border border-line bg-bg font-mono text-[10px]" role="group" aria-label="Language">
         <button type="button" data-lang="tr" class="px-2 py-0.5 cursor-pointer transition-colors bg-accent text-[#111111] font-semibold">TR</button>
@@ -1218,19 +1219,19 @@
             <div class="flex items-center justify-between gap-2">
               <div>
                 <p class="font-mono text-[10px] uppercase tracking-[0.12em] text-accent" data-i18n="pro.usageTitle">Kullanım, Kota &amp; Tahmini Maliyet</p>
-                <p class="text-[11px] text-muted mt-0.5" data-i18n="pro.usageDesc">Yerel sayaç · Cloudflare 10.000 Neurons ücretsiz kota ve yaklaşık BYOK USD tahmini.</p>
+                <p class="text-[11px] text-muted mt-0.5" data-i18n="pro.usageDesc">Yerel sayaç · Ücretsiz günlük 10 fotoğraf kotası / kişisel 10.000 Neurons ve yaklaşık BYOK USD tahmini.</p>
               </div>
               <button type="button" id="btn-usage-reset" data-i18n="pro.usageReset" class="border border-line bg-bg hover:border-[#EF4444] hover:text-[#EF4444] text-muted font-mono text-[9px] uppercase tracking-wider px-2.5 py-1 cursor-pointer shrink-0">Sayacı Sıfırla</button>
             </div>
             <div class="space-y-1">
               <div class="flex items-center justify-between font-mono text-[10px]">
                 <span class="text-ink">Cloudflare Workers AI</span>
-                <span id="usage-cf-nums" class="text-accent">0 / 10.000 Neurons (0%)</span>
+                <span id="usage-cf-nums" class="text-accent">0 / 10 Fotoğraf (0%)</span>
               </div>
               <div class="w-full h-2 bg-bg border border-line overflow-hidden">
                 <div id="usage-cf-bar" class="h-full bg-accent transition-[width] duration-300" style="width: 0%"></div>
               </div>
-              <p id="usage-cf-rem" class="font-mono text-[9px] text-muted">~57 FLUX.1 görsel kaldı · 00:00 UTC sıfırlanır</p>
+              <p id="usage-cf-rem" class="font-mono text-[9px] text-muted">10 ücretsiz fotoğraf hakkı kaldı · 00:00 UTC sıfırlanır</p>
             </div>
             <div class="grid grid-cols-3 gap-2 font-mono">
               <div class="border border-line bg-bg p-2.5">
@@ -1257,7 +1258,7 @@
                 <span id="cf-settings-status-badge" class="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 border border-accent/50 bg-accent/10 text-accent shrink-0">ORTAK HAVUZ</span>
               </div>
               <p id="cf-settings-desc" class="text-xs text-muted leading-relaxed">
-                Şu an tüm kullanıcılarla paylaşılan ortak ücretsiz havuzu kullanıyorsunuz (30 kişi kullanırsa hızla biter). 2 dakikada ücretsiz kendi hesabınızı bağlayabilirsiniz.
+                Şu an ortak ücretsiz katmanı kullanıyorsunuz (günlük 10 fotoğraf limiti). 2 dakikada ücretsiz kendi hesabınızı bağlayarak ~57 görsel/gün kişisel kotaya geçebilirsiniz.
               </p>
             </div>
             <button type="button" id="btn-settings-cf-wizard" class="bg-accent hover:bg-[#d84e14] text-[#111111] font-mono font-semibold text-[10px] uppercase tracking-wider px-3.5 py-2.5 border border-accent cursor-pointer shrink-0 transition-colors">
@@ -1631,7 +1632,7 @@
               id="vid-model-select"
               class="w-full bg-bg border border-line text-ink font-mono text-[12px] px-3 py-2.5 cursor-pointer"
             >
-              <option value="hf_ltx_free">LTX-Video Distilled (Ücretsiz · Anahtarsız AI)</option>
+              <option value="hf_ltx25_free">LTX-2.5 Audio (Ücretsiz · Sesli AI · HF)</option>
             </select>
             <p id="vid-model-hint" class="font-mono text-[10px] text-muted mt-1.5 leading-snug"></p>
           </div>
@@ -1809,7 +1810,7 @@
             </div>
             <p class="font-mono text-[11px] uppercase tracking-[0.18em] text-ink" data-i18n="video.emptyTitle">VİDEO TUVALİ BOŞ</p>
             <p class="text-xs text-muted mt-1.5 leading-relaxed max-w-sm" data-i18n="video.emptyDesc">
-              Üç anahtarsız AI video motoru (LTX-Video, LTX-2.3 Audio &amp; Wan 2.2) ve çevrimdışı Hareket Motoru hazır. Sol panelden prompt yazıp üretin.
+              Ücretsiz AI video motorları (LTX-2.5 Audio, HunyuanVideo 1.5, MiniMax H3 &amp; Wan 2.2), Pollinations.ai ve çevrimdışı Hareket Motoru hazır. Sol panelden prompt yazıp üretin.
             </p>
             <div class="mt-6 w-full">
               <p class="font-mono text-[9px] uppercase tracking-[0.16em] text-[#666666] mb-2.5" data-i18n="canvas.quickTitle">Hızlı Başlangıç</p>
@@ -1866,14 +1867,17 @@
 
     <!-- TAB 4A: BAĞIMSIZ VİDEO KURGU / TIMELINE STÜDYOSU (MOD-02T) -->
     <section id="tab-timeline" class="tab-view flex-row h-full">
-      <!-- Left Panel: Media Bin + Audio Mix + Captions (32%) -->
-      <aside class="w-[32%] min-w-[310px] max-w-[430px] bg-panel border-r border-line flex flex-col h-full">
-        <div class="px-5 pt-4 pb-3 border-b border-line flex items-center justify-between gap-2 shrink-0">
-          <div>
+      <!-- Left Panel: Media Bin + Audio Mix + Captions (Resizable / Repositionable / Floating) -->
+      <aside id="tl-left-panel" class="relative bg-panel border-r border-line flex flex-col h-full">
+        <div id="tl-left-drag-handle" data-tl-drag-handle="1" class="px-4 pt-3.5 pb-3 border-b border-line flex items-center justify-between gap-2 shrink-0">
+          <div class="min-w-0">
             <p class="font-mono text-[10px] uppercase tracking-[0.14em] text-muted" data-i18n="tl.modCode">MOD-02T // KURGU</p>
-            <h1 class="text-base font-semibold tracking-tight mt-0.5" data-i18n="tl.title">Video Kurgu (Timeline)</h1>
+            <h1 class="text-base font-semibold tracking-tight mt-0.5 truncate" data-i18n="tl.title">Video Kurgu (Timeline)</h1>
           </div>
-          <span id="tl-total-dur" class="font-mono text-[10px] text-accent border border-accent/40 bg-accent/10 px-2 py-0.5 shrink-0">0 klip · 0.0s</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <span id="tl-total-dur" class="font-mono text-[9px] text-accent border border-accent/40 bg-accent/10 px-1.5 py-0.5 shrink-0">0 klip · 0.0s</span>
+            <button type="button" id="btn-tl-float-left" class="tl-win-btn" title="Serbest Pencere Yap">⤢</button>
+          </div>
         </div>
 
         <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4 pb-6">
@@ -1891,10 +1895,13 @@
 
           <!-- Draggable Media Bin (Videos + Audio) -->
           <div id="tl-media-bin-wrap" class="border border-line bg-bg p-3 space-y-2.5">
-            <div class="flex items-center justify-between font-mono text-[10px]">
-              <div class="flex items-center gap-1">
-                <button type="button" id="btn-tl-bin-videos" data-i18n="tl.binVideos" class="ratio-btn active text-[9px] px-2 py-0.5">Videolar</button>
-                <button type="button" id="btn-tl-bin-audio" data-i18n="tl.binAudio" class="ratio-btn text-[9px] px-2 py-0.5">Sesler</button>
+            <div class="flex flex-wrap items-center justify-between gap-1.5 font-mono text-[10px]">
+              <div class="flex flex-wrap items-center gap-1">
+                <button type="button" id="btn-tl-bin-videos" data-i18n="tl.binVideos" class="ratio-btn active text-[8.5px] px-1.5 py-0.5">Videolar</button>
+                <button type="button" id="btn-tl-bin-photos" data-i18n="tl.binPhotos" class="ratio-btn text-[8.5px] px-1.5 py-0.5">Fotoğraflar</button>
+                <button type="button" id="btn-tl-bin-audio" data-i18n="tl.binAudio" class="ratio-btn text-[8.5px] px-1.5 py-0.5">Sesler</button>
+                <button type="button" id="btn-tl-bin-transitions" data-i18n="tl.binTransitions" class="ratio-btn text-[8.5px] px-1.5 py-0.5">Geçişler</button>
+                <button type="button" id="btn-tl-bin-effects" data-i18n="tl.binEffects" class="ratio-btn text-[8.5px] px-1.5 py-0.5">Efektler</button>
               </div>
               <div class="flex items-center gap-1.5">
                 <span id="tl-bin-count" class="text-muted">0</span>
@@ -1910,6 +1917,14 @@
               <p class="font-mono text-[9px] text-muted leading-snug" data-i18n="tl.binHint">Videoları zaman çizelgesine sürükleyip bırakın veya + ile ekleyin.</p>
               <div id="tl-media-bin" class="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-0.5"></div>
             </div>
+            <div id="tl-photo-bin-body" class="hidden space-y-2">
+              <div class="grid grid-cols-2 gap-1">
+                <button type="button" id="btn-tl-add-photo-current" data-i18n="pro.tlAddCurrent" class="border border-[#38BDF8]/50 bg-[#38BDF8]/10 hover:bg-[#38BDF8] hover:text-[#161719] text-[#38BDF8] font-mono text-[9px] uppercase py-1.5 cursor-pointer">+ Aktif</button>
+                <button type="button" id="btn-tl-add-photo-upload" data-i18n="tl.uploadPhotoBtn" class="border border-line bg-panel hover:border-[#38BDF8] text-ink font-mono text-[9px] uppercase py-1.5 cursor-pointer">↑ Fotoğraf Yükle</button>
+              </div>
+              <p class="font-mono text-[9px] text-muted leading-snug" data-i18n="tl.photoBinHint">Fotoğrafları zaman çizelgesine sürükleyin veya + ile ekleyin; sağ Denetçi'den boyutlandırıp düzenleyin.</p>
+              <div id="tl-photo-bin" class="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-0.5"></div>
+            </div>
             <div id="tl-audio-bin-body" class="hidden space-y-2">
               <div class="grid grid-cols-2 gap-1">
                 <button type="button" id="btn-tl-add-audio-upload" data-i18n="tl.uploadAudioBtn" class="border border-accent/50 bg-accent/10 hover:bg-accent hover:text-[#161719] text-accent font-mono text-[9px] uppercase py-1.5 cursor-pointer">↑ Ses Yükle</button>
@@ -1917,6 +1932,27 @@
               </div>
               <p class="font-mono text-[9px] text-muted leading-snug" data-i18n="tl.audioBinHint">Sesleri aşağıdaki ses kanalına sürükleyin veya + ile ekleyin.</p>
               <div id="tl-audio-bin" class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5"></div>
+            </div>
+            <div id="tl-transitions-bin-body" class="hidden space-y-2">
+              <div id="tl-tr-cat-bar" class="flex flex-wrap gap-1"></div>
+              <div class="flex items-center justify-between gap-2 font-mono text-[9px] text-muted">
+                <input id="tl-tr-default-dur" type="range" min="0.2" max="2.0" step="0.1" value="0.6" class="flex-1 accent-[#EA5A1C]" />
+                <span id="tl-tr-default-dur-val" class="text-ink w-8 text-right">0.6s</span>
+                <button type="button" id="btn-tl-tr-apply-all" data-i18n="tl.trApplyAll" class="border border-accent/50 bg-accent/10 hover:bg-accent hover:text-[#161719] text-accent px-2 py-0.5 uppercase cursor-pointer shrink-0">Tüm Aralara</button>
+              </div>
+              <p class="font-mono text-[9px] text-muted leading-snug" data-i18n="tl.trBinHint">Video ↔ Fotoğraf aralarındaki + ikonuna tıklayın veya geçiş kartını doğrudan sürükleyin.</p>
+              <div id="tl-transitions-bin" class="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-0.5"></div>
+            </div>
+            <div id="tl-effects-bin-body" class="hidden space-y-2">
+              <div id="tl-fx-cat-bar" class="flex flex-wrap gap-1"></div>
+              <div class="flex items-center justify-between gap-1.5 font-mono text-[9px] text-muted">
+                <input id="tl-fx-default-int" type="range" min="10" max="100" step="5" value="70" class="flex-1 accent-[#EA5A1C]" />
+                <span id="tl-fx-default-int-val" class="text-ink w-8 text-right">70%</span>
+                <button type="button" id="btn-tl-fx-apply-all" data-i18n="tl.fxApplyAll" class="border border-accent/50 bg-accent/10 hover:bg-accent hover:text-[#161719] text-accent px-1.5 py-0.5 uppercase cursor-pointer shrink-0">Tümü</button>
+                <button type="button" id="btn-tl-fx-clear-all" data-i18n="tl.fxClearAll" class="border border-line bg-panel hover:border-[#EF4444] hover:text-[#EF4444] text-muted px-1.5 py-0.5 uppercase cursor-pointer shrink-0">Sil</button>
+              </div>
+              <p class="font-mono text-[9px] text-muted leading-snug" data-i18n="tl.fxBinHint">Efekti seçili klibe tıklayarak uygulayın veya doğrudan V1 klip/fotoğraf üzerine bırakın.</p>
+              <div id="tl-effects-bin" class="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-0.5"></div>
             </div>
           </div>
 
@@ -2019,21 +2055,69 @@
           <button type="button" id="btn-tl-render" data-i18n="pro.tlRenderBtn" class="w-full bg-accent hover:bg-[#d84e14] text-[#161719] font-mono font-semibold text-xs uppercase tracking-[0.14em] py-3 border border-accent cursor-pointer disabled:opacity-50">▦ TİMELİNE RENDER ET</button>
           <div id="tl-error" class="hidden border border-[#EF4444]/60 bg-[#EF4444]/10 p-3 font-mono text-[11px] text-[#FCA5A5] leading-relaxed select-text"></div>
         </div>
+        <div id="tl-left-resizer" class="tl-float-resizer"></div>
       </aside>
 
-      <!-- Right Stage: Monitor + Always-Visible Drop-Target Timeline Board (68%) -->
-      <div class="flex-1 min-w-0 dot-grid canvas-stage relative flex flex-col h-full">
+      <!-- Draggable Vertical Splitter: Left Panel <-> Right Stage -->
+      <div id="tl-split-left" class="tl-splitter-v" title="Genişliği ayarla (çift tık: sıfırla)"></div>
+
+      <!-- Right Stage: Top Toolbar + Repositionable Monitor/Inspector/Timeline Body -->
+      <div id="tl-right-stage" class="flex-1 min-w-0 dot-grid canvas-stage relative flex flex-col h-full">
         <!-- Top Toolbar -->
-        <div class="h-10 shrink-0 border-b border-line bg-bg/95 px-4 flex items-center justify-between font-mono text-[11px]">
+        <div class="h-10 shrink-0 border-b border-line bg-bg/95 px-4 flex items-center justify-between font-mono text-[11px] relative z-30">
           <div class="flex items-center gap-3 min-w-0">
             <span class="text-muted uppercase tracking-wider shrink-0" data-i18n="tl.stageTitle">KURGU SAHNESİ</span>
             <span id="tl-stage-filename" class="text-ink truncate">—</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" id="btn-tl-layout" data-i18n="tl.layoutBtn" class="border border-accent/50 bg-accent/10 hover:bg-accent hover:text-[#161719] text-accent px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer">⊞ Yerleşim</button>
+            <button type="button" id="btn-tl-shortcuts" data-i18n="tl.shortcutsBtn" title="?" class="border border-line bg-panel hover:border-accent text-ink px-2 py-1 text-[10px] uppercase tracking-wider cursor-pointer">⌨ Kısayollar</button>
             <button type="button" id="btn-tl-toggle-inspector" data-i18n="tl.inspectorBtn" class="border border-line bg-panel hover:border-accent text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer">Denetçi</button>
             <button type="button" id="btn-tl-clear-all" data-i18n="tl.clearAll" class="border border-line bg-panel hover:border-[#EF4444] hover:text-[#EF4444] text-muted px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer">Temizle</button>
             <button type="button" id="btn-tl-open-folder" data-i18n="canvas.openFolder" class="border border-line bg-panel hover:border-accent text-ink px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer">Klasörde Aç</button>
             <button type="button" id="btn-tl-send-video" data-i18n="tl.toVideoStudio" disabled class="border border-accent/50 bg-accent/10 hover:bg-accent hover:text-[#161719] text-accent px-2.5 py-1 text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed">→ Video Stüdyosu</button>
+          </div>
+
+          <!-- Dock / Float / Preset Layout Menu -->
+          <div id="tl-layout-menu" class="hidden space-y-2.5 font-mono text-[9px]">
+            <div class="flex items-center justify-between border-b border-line pb-1.5">
+              <span class="text-accent uppercase tracking-wider" data-i18n="tl.layoutTitle">Çalışma Alanı Yerleşimi</span>
+              <button type="button" id="btn-tl-layout-reset" data-i18n="tl.layoutReset" class="text-muted hover:text-accent bg-transparent border-0 cursor-pointer uppercase text-[8px]">Sıfırla</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1">
+              <button type="button" id="btn-tl-preset-default" data-i18n="tl.presetDefault" class="tl-tool-btn">Varsayılan</button>
+              <button type="button" id="btn-tl-preset-monitor" data-i18n="tl.presetMonitor" class="tl-tool-btn">Büyük Ekran</button>
+              <button type="button" id="btn-tl-preset-timeline" data-i18n="tl.presetTimeline" class="tl-tool-btn">Geniş Kurgu</button>
+              <button type="button" id="btn-tl-preset-focus" data-i18n="tl.presetFocus" class="tl-tool-btn">Odak Modu</button>
+            </div>
+            <div class="space-y-1.5 border-t border-line pt-2">
+              <div class="space-y-1">
+                <span class="text-muted uppercase text-[8px]" data-i18n="tl.posLeftPanel">Sol Panel (Medya)</span>
+                <div id="tl-pos-left-group" class="grid grid-cols-4 gap-1">
+                  <button type="button" data-pos="left" class="ratio-btn text-[8px] py-1">Sol</button>
+                  <button type="button" data-pos="right" class="ratio-btn text-[8px] py-1">Sağ</button>
+                  <button type="button" data-pos="float" class="ratio-btn text-[8px] py-1">Yüzer</button>
+                  <button type="button" data-pos="hidden" class="ratio-btn text-[8px] py-1">Gizle</button>
+                </div>
+              </div>
+              <div class="space-y-1">
+                <span class="text-muted uppercase text-[8px]" data-i18n="tl.posInspector">Denetçi Paneli</span>
+                <div id="tl-pos-insp-group" class="grid grid-cols-4 gap-1">
+                  <button type="button" data-pos="left" class="ratio-btn text-[8px] py-1">Sol</button>
+                  <button type="button" data-pos="right" class="ratio-btn text-[8px] py-1">Sağ</button>
+                  <button type="button" data-pos="float" class="ratio-btn text-[8px] py-1">Yüzer</button>
+                  <button type="button" data-pos="hidden" class="ratio-btn text-[8px] py-1">Gizle</button>
+                </div>
+              </div>
+              <div class="space-y-1">
+                <span class="text-muted uppercase text-[8px]" data-i18n="tl.posBoard">Timeline Paneli</span>
+                <div id="tl-pos-board-group" class="grid grid-cols-3 gap-1">
+                  <button type="button" data-pos="bottom" class="ratio-btn text-[8px] py-1">Alt</button>
+                  <button type="button" data-pos="top" class="ratio-btn text-[8px] py-1">Üst</button>
+                  <button type="button" data-pos="float" class="ratio-btn text-[8px] py-1">Yüzer</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -2041,98 +2125,147 @@
         <div id="tl-drop-overlay" class="drop-overlay">
           <span class="w-10 h-10 border border-accent flex items-center justify-center text-accent font-mono text-lg">↑</span>
           <p class="font-mono text-xs uppercase tracking-[0.16em] text-ink" data-i18n="tl.dropTitle">VİDEO VEYA SES DOSYASINI BIRAK</p>
-          <p class="font-mono text-[10px] text-muted" data-i18n="tl.dropDesc">MP4/WEBM/MOV → V1 · MP3/WAV/OGG/M4A/FLAC → Ses Kanalı</p>
+          <p class="font-mono text-[10px] text-muted" data-i18n="tl.dropDesc">MP4/WEBM/MOV, PNG/JPG/WEBP → V1 · MP3/WAV/OGG/M4A/FLAC → Ses Kanalı</p>
         </div>
 
-        <!-- Top Preview Monitor + Collapsible CapCut Inspector Row -->
-        <div class="flex-1 min-h-0 flex overflow-hidden">
-          <div class="flex-1 min-w-0 flex flex-col items-center justify-center p-4 overflow-y-auto">
-            <div id="tl-preview-empty" class="flex flex-col items-center justify-center text-center max-w-md border border-dashed border-line bg-panel/70 px-8 py-10">
-              <span class="font-mono text-[10px] tracking-[0.14em] uppercase text-accent border border-accent/40 px-2 py-0.5 mb-3">TIMELINE // V1 + A1 + A2 + T1</span>
-              <p class="font-mono text-xs uppercase tracking-[0.12em] text-ink" data-i18n="tl.previewEmptyTitle">KURGU ÖNİZLEME HAZIR</p>
-              <p class="text-xs text-muted mt-2 leading-relaxed" data-i18n="tl.previewEmptyDesc">
-                Sol paneldeki üretilen videoları aşağıdaki zaman çizelgesine sürükleyin, + ile ekleyin veya bilgisayarınızdan MP4/WEBM/MOV bırakın.
-              </p>
+        <div id="tl-stage-body">
+          <!-- Top Preview Monitor + Draggable Splitter + Collapsible CapCut Inspector Row -->
+          <div id="tl-top-row">
+            <div id="tl-monitor-pane">
+              <div id="tl-preview-empty" class="flex flex-col items-center justify-center text-center max-w-md border border-dashed border-line bg-panel/70 px-8 py-8">
+                <span class="font-mono text-[10px] tracking-[0.14em] uppercase text-accent border border-accent/40 px-2 py-0.5 mb-3">TIMELINE // V1 + A1 + A2 + T1</span>
+                <p class="font-mono text-xs uppercase tracking-[0.12em] text-ink" data-i18n="tl.previewEmptyTitle">KURGU ÖNİZLEME HAZIR</p>
+                <p class="text-xs text-muted mt-2 leading-relaxed" data-i18n="tl.previewEmptyDesc">
+                  Sol paneldeki üretilen videoları aşağıdaki zaman çizelgesine sürükleyin, + ile ekleyin veya bilgisayarınızdan MP4/WEBM/MOV bırakın.
+                </p>
+              </div>
+
+              <div id="tl-loading-state" class="hidden flex-col items-center justify-center w-full max-w-md border border-accent/40 bg-panel p-6 gap-2.5">
+                <span class="font-mono text-[11px] uppercase tracking-[0.14em] text-ink" data-i18n="tl.rendering">TİMELİNE RENDER EDİLİYOR...</span>
+                <div class="w-full h-1.5 bg-bg border border-line overflow-hidden">
+                  <div id="tl-progress-fill" class="h-full bg-accent transition-[width] duration-200" style="width: 15%"></div>
+                </div>
+                <span id="tl-loading-timer" class="font-mono text-[11px] text-accent">0.0s</span>
+              </div>
+
+              <div id="tl-preview-wrap" class="hidden flex-col items-center justify-center max-w-full max-h-full gap-1.5">
+                <div id="tl-preview-frame" class="border border-line bg-panel p-2">
+                  <img id="tl-trans-out" alt="" class="hidden pointer-events-none" />
+                  <video id="tl-preview-video" controls playsinline class="block bg-[#0a0a0a] relative z-[3]"></video>
+                  <img id="tl-preview-image" alt="Photo Preview" class="hidden block bg-[#0a0a0a] relative z-[3]" />
+                  <div id="tl-fx-overlay" class="pointer-events-none"></div>
+                  <div id="tl-live-caption-overlay"></div>
+                </div>
+                <span id="tl-preview-meta" class="font-mono text-[10px] text-muted text-center shrink-0"></span>
+              </div>
             </div>
 
-            <div id="tl-loading-state" class="hidden flex-col items-center justify-center w-full max-w-md border border-accent/40 bg-panel p-6 gap-2.5">
-              <span class="font-mono text-[11px] uppercase tracking-[0.14em] text-ink" data-i18n="tl.rendering">TİMELİNE RENDER EDİLİYOR...</span>
-              <div class="w-full h-1.5 bg-bg border border-line overflow-hidden">
-                <div id="tl-progress-fill" class="h-full bg-accent transition-[width] duration-200" style="width: 15%"></div>
-              </div>
-              <span id="tl-loading-timer" class="font-mono text-[11px] text-accent">0.0s</span>
-            </div>
+            <!-- Draggable Vertical Splitter: Monitor <-> Inspector -->
+            <div id="tl-split-inspector" class="tl-splitter-v" title="Genişliği ayarla (çift tık: sıfırla)"></div>
 
-            <div id="tl-preview-wrap" class="hidden flex-col items-center justify-center max-w-full max-h-full gap-2">
-              <div id="tl-preview-frame" class="border border-line bg-panel p-2">
-                <video id="tl-preview-video" controls playsinline class="max-h-[calc(100vh-410px)] max-w-full block bg-[#0a0a0a]"></video>
-                <div id="tl-live-caption-overlay"></div>
+            <!-- CapCut Inspector Panel (Color, Transform, Speed, Audio EQ/Pitch/NR, AI Scene Regen) -->
+            <aside id="tl-inspector-panel" class="relative">
+              <div id="tl-insp-drag-handle" data-tl-drag-handle="1" class="px-3 py-2 border-b border-line flex items-center justify-between gap-2 shrink-0">
+                <span id="tl-inspector-title" class="font-mono text-[10px] uppercase tracking-[0.1em] text-accent truncate">DENETÇİ</span>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" id="btn-tl-float-inspector" class="tl-win-btn" title="Serbest Pencere Yap">⤢</button>
+                  <button type="button" id="btn-tl-inspector-close" aria-label="Kapat" class="text-muted hover:text-ink bg-transparent border-0 text-sm leading-none cursor-pointer px-1">×</button>
+                </div>
               </div>
-              <span id="tl-preview-meta" class="font-mono text-[10px] text-muted text-center"></span>
-            </div>
+              <div id="tl-inspector-tabs" class="flex items-center gap-1 px-2.5 pt-2 pb-1.5 shrink-0"></div>
+              <div id="tl-inspector-body" class="flex-1 overflow-y-auto px-3 py-2 space-y-2.5"></div>
+              <div id="tl-insp-resizer" class="tl-float-resizer"></div>
+            </aside>
           </div>
 
-          <!-- CapCut Inspector Panel (Color, Transform, Speed, Audio EQ/Pitch/NR, AI Scene Regen) -->
-          <aside id="tl-inspector-panel">
-            <div class="px-3 py-2 border-b border-line flex items-center justify-between gap-2 shrink-0">
-              <span id="tl-inspector-title" class="font-mono text-[10px] uppercase tracking-[0.1em] text-accent truncate">DENETÇİ</span>
-              <button type="button" id="btn-tl-inspector-close" aria-label="Kapat" class="text-muted hover:text-ink bg-transparent border-0 text-sm leading-none cursor-pointer px-1">×</button>
+          <!-- Draggable Horizontal Splitter: Monitor <-> Timeline Board -->
+          <div id="tl-split-board" class="tl-splitter-h" title="Yüksekliği ayarla (çift tık: sıfırla)"></div>
+
+          <!-- Always-Visible Multi-Track CapCut Drop-Target Timeline Board -->
+          <div id="vid-timeline-board" class="flex flex-col w-full border-t border-accent/40 bg-[#141414] px-4 py-2 gap-1.5 transition-colors">
+            <!-- CapCut Transport & Edit Toolbar -->
+            <div id="tl-capcut-bar" data-tl-drag-handle="1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button type="button" id="btn-tl-undo" class="tl-tool-btn" title="Ctrl+Z" disabled>↶</button>
+                <button type="button" id="btn-tl-redo" class="tl-tool-btn" title="Ctrl+Y" disabled>↷</button>
+                <span class="w-[1px] h-4 bg-line mx-0.5"></span>
+                <button type="button" id="btn-tl-reset-head" class="tl-tool-btn" title="Home">|◀</button>
+                <button type="button" id="btn-tl-play" class="tl-tool-btn is-primary" title="Space / K">▶</button>
+                <span id="tl-timecode" class="font-mono text-[10px] text-ink px-1.5">00:00.0 / 00:00.0</span>
+                <span class="w-[1px] h-4 bg-line mx-0.5"></span>
+                <button type="button" id="btn-tl-split" class="tl-tool-btn" title="S / Ctrl+B" disabled>✂ Böl</button>
+                <button type="button" id="btn-tl-dup" class="tl-tool-btn" title="Ctrl+D" disabled>⧉ Kopyala</button>
+                <button type="button" id="btn-tl-extract-audio" class="tl-tool-btn" title="E" disabled>♪ Sesi Ayır</button>
+                <button type="button" id="btn-tl-del-selected" class="tl-tool-btn" title="Del / Backspace" disabled>× Sil</button>
+              </div>
+              <div class="flex items-center gap-1.5 font-mono text-[9px] text-muted">
+                <button type="button" id="btn-tl-toggle-cards" data-i18n="tl.cardsBtn" class="tl-tool-btn">Kartlar ▼</button>
+                <button type="button" id="btn-tl-zoom-out" class="tl-tool-btn" title="-">−</button>
+                <input id="tl-zoom-slider" type="range" min="20" max="120" value="42" class="w-20 accent-[#EA5A1C]" />
+                <button type="button" id="btn-tl-zoom-in" class="tl-tool-btn" title="+">+</button>
+                <button type="button" id="btn-tl-float-board" class="tl-win-btn" title="Serbest Pencere Yap">⤢</button>
+              </div>
             </div>
-            <div id="tl-inspector-tabs" class="flex items-center gap-1 px-2.5 pt-2 pb-1.5 shrink-0"></div>
-            <div id="tl-inspector-body" class="flex-1 overflow-y-auto px-3 py-2 space-y-2.5"></div>
-          </aside>
+
+            <!-- Scrubbable Time Ruler & Playhead -->
+            <div id="tl-ruler-wrap" class="overflow-x-auto shrink-0">
+              <div id="tl-ruler"></div>
+              <div id="tl-playhead" style="left:0px"></div>
+            </div>
+
+            <!-- Direct Manipulation Proportional Multi-Track Canvas (Drag to Move, Edge-Drag to Resize) -->
+            <div id="tl-direct-stage" class="shrink-0">
+              <div class="tl-lane-labels">
+                <span class="tl-lane-label is-v1">V1</span>
+                <span class="tl-lane-label is-t1">T1</span>
+                <span class="tl-lane-label is-a1">A+</span>
+              </div>
+              <div id="tl-direct-scroll">
+                <div id="tl-direct-canvas">
+                  <div id="tl-direct-v1" class="tl-direct-lane"></div>
+                  <div id="tl-direct-t1" class="tl-direct-lane"></div>
+                  <div id="tl-direct-audio" class="tl-direct-lane"></div>
+                  <div id="tl-direct-playhead" style="left:0px"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Detailed Editable Card Strips (Collapsible for maximum visual workspace) -->
+            <div id="tl-cards-detail-wrap" class="flex flex-col gap-1.5 is-collapsed">
+              <div class="flex items-center justify-between font-mono text-[9px] uppercase tracking-wider text-muted">
+                <span class="text-accent">V1 // VIDEO TRACK &amp; TRANSITIONS (XFADE) — SÜRÜKLE &amp; BIRAK</span>
+                <span id="tl-waveform-empty" class="text-muted">A1/A2 —</span>
+              </div>
+              <div id="tl-clips-track" class="flex items-stretch gap-2 overflow-x-auto pb-1 min-h-[78px]"></div>
+              <div id="tl-caption-lane" class="border-t border-line/70 pt-1"></div>
+              <div class="border-t border-line pt-1.5 space-y-1">
+                <div class="flex items-center justify-between font-mono text-[9px] uppercase tracking-wider text-muted">
+                  <span class="text-ink" data-i18n="tl.audioTrackLabel">A-TRACK // SES KANALLARI (HIZ · KIRP · KONUM · SES)</span>
+                  <div class="flex items-center gap-2">
+                    <span id="tl-audio-track-count" class="text-muted">0</span>
+                    <button type="button" id="btn-tl-track-add-audio" data-i18n="tl.addAudioTrack" class="border border-accent/50 bg-accent/10 hover:bg-accent hover:text-[#161719] text-accent px-2 py-0.5 uppercase cursor-pointer">+ Ses Ekle</button>
+                  </div>
+                </div>
+                <div id="tl-audio-tracks" class="flex items-stretch gap-2 overflow-x-auto pb-1 min-h-[62px]"></div>
+                <audio id="tl-audio-preview" class="hidden"></audio>
+              </div>
+            </div>
+
+            <div id="tl-waveform-box" class="w-full h-7 bg-bg border border-line flex items-center justify-center overflow-hidden shrink-0">
+              <img id="tl-waveform-img" alt="Audio Waveform" class="hidden w-full h-full object-fill" />
+            </div>
+            <div id="tl-board-resizer" class="tl-float-resizer"></div>
+          </div>
         </div>
-
-        <!-- Always-Visible Multi-Track CapCut Drop-Target Timeline Board -->
-        <div id="vid-timeline-board" class="flex flex-col w-full border-t border-accent/40 bg-[#141414] px-4 py-2.5 gap-2 shrink-0 transition-colors">
-          <!-- CapCut Transport & Edit Toolbar -->
-          <div id="tl-capcut-bar">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <button type="button" id="btn-tl-undo" class="tl-tool-btn" title="Ctrl+Z" disabled>↶</button>
-              <button type="button" id="btn-tl-redo" class="tl-tool-btn" title="Ctrl+Y" disabled>↷</button>
-              <span class="w-[1px] h-4 bg-line mx-0.5"></span>
-              <button type="button" id="btn-tl-reset-head" class="tl-tool-btn" title="Başa Dön">|◀</button>
-              <button type="button" id="btn-tl-play" class="tl-tool-btn is-primary" title="Space">▶</button>
-              <span id="tl-timecode" class="font-mono text-[10px] text-ink px-1.5">00:00.0 / 00:00.0</span>
-              <span class="w-[1px] h-4 bg-line mx-0.5"></span>
-              <button type="button" id="btn-tl-split" class="tl-tool-btn" title="Ctrl+B" disabled>✂ Böl</button>
-              <button type="button" id="btn-tl-dup" class="tl-tool-btn" disabled>⧉ Kopyala</button>
-              <button type="button" id="btn-tl-extract-audio" class="tl-tool-btn" disabled>♪ Sesi Ayır</button>
-              <button type="button" id="btn-tl-del-selected" class="tl-tool-btn" disabled>× Sil</button>
-            </div>
-            <div class="flex items-center gap-1.5 font-mono text-[9px] text-muted">
-              <button type="button" id="btn-tl-zoom-out" class="tl-tool-btn">−</button>
-              <input id="tl-zoom-slider" type="range" min="20" max="120" value="42" class="w-20 accent-[#EA5A1C]" />
-              <button type="button" id="btn-tl-zoom-in" class="tl-tool-btn">+</button>
-            </div>
+      </div>
+      <div id="tl-drag-tooltip"></div>
+      <div id="tl-shortcuts-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="tl-shortcuts-title">
+        <div class="tl-sc-card">
+          <div class="px-4 py-2.5 border-b border-line flex items-center justify-between">
+            <h2 id="tl-shortcuts-title" data-i18n="tl.shortcutsTitle" class="font-mono text-[11px] uppercase tracking-[0.12em] text-accent">KURGU KLAVYE KISAYOLLARI</h2>
+            <button type="button" id="btn-tl-shortcuts-close" aria-label="Kapat" class="text-muted hover:text-ink bg-transparent border border-line hover:border-accent px-2 py-0.5 font-mono text-xs cursor-pointer">×</button>
           </div>
-
-          <!-- Scrubbable Time Ruler & Playhead -->
-          <div id="tl-ruler-wrap">
-            <div id="tl-ruler"></div>
-            <div id="tl-playhead" style="left:0px"></div>
-          </div>
-
-          <div class="flex items-center justify-between font-mono text-[9px] uppercase tracking-wider text-muted">
-            <span class="text-accent">V1 // VIDEO TRACK &amp; TRANSITIONS (XFADE) — SÜRÜKLE &amp; BIRAK</span>
-            <span id="tl-waveform-empty" class="text-muted">A1/A2 —</span>
-          </div>
-          <div id="tl-clips-track" class="flex items-stretch gap-2 overflow-x-auto pb-1 min-h-[78px]"></div>
-          <div id="tl-caption-lane" class="border-t border-line/70 pt-1"></div>
-          <div class="border-t border-line pt-1.5 space-y-1">
-            <div class="flex items-center justify-between font-mono text-[9px] uppercase tracking-wider text-muted">
-              <span class="text-ink" data-i18n="tl.audioTrackLabel">A-TRACK // SES KANALLARI (HIZ · KIRP · KONUM · SES)</span>
-              <div class="flex items-center gap-2">
-                <span id="tl-audio-track-count" class="text-muted">0</span>
-                <button type="button" id="btn-tl-track-add-audio" data-i18n="tl.addAudioTrack" class="border border-accent/50 bg-accent/10 hover:bg-accent hover:text-[#161719] text-accent px-2 py-0.5 uppercase cursor-pointer">+ Ses Ekle</button>
-              </div>
-            </div>
-            <div id="tl-audio-tracks" class="flex items-stretch gap-2 overflow-x-auto pb-1 min-h-[62px]"></div>
-            <audio id="tl-audio-preview" class="hidden"></audio>
-          </div>
-          <div id="tl-waveform-box" class="w-full h-8 bg-bg border border-line flex items-center justify-center overflow-hidden">
-            <img id="tl-waveform-img" alt="Audio Waveform" class="hidden w-full h-full object-fill" />
-          </div>
+          <div id="tl-shortcuts-grid" class="tl-sc-grid"></div>
         </div>
       </div>
     </section>
@@ -2665,11 +2798,11 @@
 
         <div class="border border-line bg-bg p-3.5 space-y-1">
           <div class="flex items-center justify-between gap-2">
-            <span class="font-mono text-[11px] font-medium text-ink" data-i18n="notice.vidTitle">Video Stüdyosu · LTX-Video, LTX-2.3 &amp; Wan 2.2</span>
-            <span class="font-mono text-[9px] uppercase tracking-wider text-accent border border-accent/40 px-1.5 py-0.5" data-i18n="notice.vidBadge">3 Ücretsiz AI</span>
+            <span class="font-mono text-[11px] font-medium text-ink" data-i18n="notice.vidTitle">Video Stüdyosu · LTX-2.5 Audio, Hunyuan 1.5, MiniMax H3 &amp; Wan 2.2</span>
+            <span class="font-mono text-[9px] uppercase tracking-wider text-accent border border-accent/40 px-1.5 py-0.5" data-i18n="notice.vidBadge">4 Ücretsiz AI</span>
           </div>
           <p class="text-xs text-muted leading-relaxed" data-i18n="notice.vidDesc">
-            API anahtarı gerekmeden üç gerçek AI video motorunu (LTX-Video Distilled, LTX-2.3 Audio ve Wan 2.2 14B) ve sınırsız çevrimdışı Hareket Motorunu kullanabilirsiniz. Doğrudan resmi API için Ayarlar'dan Google Gemini, OpenAI, Kling AI veya HuggingFace anahtarınızı ekleyebilirsiniz.
+            API anahtarı gerekmeden dört gerçek AI video motorunu (LTX-2.5 Audio, HunyuanVideo 1.5, MiniMax H3 ve Wan 2.2), Pollinations.ai video ağ geçidini ve sınırsız çevrimdışı Hareket Motorunu kullanabilirsiniz. Doğrudan resmi API için Ayarlar'dan Google Gemini, OpenAI, Kling AI, Pollinations veya HuggingFace anahtarınızı ekleyebilirsiniz.
           </p>
         </div>
 
@@ -2780,7 +2913,7 @@
             <div class="space-y-2 pt-1">
               <div class="space-y-1">
                 <div class="flex justify-between">
-                  <span class="text-muted" data-i18n="cfWiz.simSharedLbl">Ortak Havuz (Paylaşılan 10.000 N)</span>
+                  <span class="text-muted" data-i18n="cfWiz.simSharedLbl">Ortak Ücretsiz Katman (10 fotoğraf/gün)</span>
                   <span id="cf-wiz-sim-shared" class="text-[#EF4444]">~1.9 görsel / kişi / gün</span>
                 </div>
                 <div class="w-full h-2 bg-bg border border-line overflow-hidden">
@@ -3192,14 +3325,14 @@
           'video.loopOn': 'Döngü: Açık',
           'video.loopOff': 'Döngü: Kapalı',
           'video.emptyTitle': 'VİDEO TUVALİ BOŞ',
-          'video.emptyDesc': 'Üç anahtarsız AI video motoru (LTX-Video, LTX-2.3 Audio & Wan 2.2) ve çevrimdışı Hareket Motoru hazır. Sol panelden prompt yazıp üretin.',
+          'video.emptyDesc': 'Ücretsiz AI video motorları (LTX-2.5 Audio, HunyuanVideo 1.5, MiniMax H3 & Wan 2.2), Pollinations.ai ve çevrimdışı Hareket Motoru hazır. Sol panelden prompt yazıp üretin.',
           'video.loading': 'VİDEO ÜRETİLİYOR',
           'video.loadingHint': 'Ücretsiz AI motorları genellikle 10–45 sn sürer.',
           'video.pickerTitle': 'Galeriden Kare Seç',
           'video.pickerEmpty': 'Galeride seçilecek fotoğraf bulunamadı.',
-          'notice.vidTitle': 'Video Stüdyosu · LTX-Video, LTX-2.3 & Wan 2.2',
-          'notice.vidBadge': '3 Ücretsiz AI',
-          'notice.vidDesc': 'API anahtarı gerekmeden üç gerçek AI video motorunu (LTX-Video Distilled, LTX-2.3 Audio ve Wan 2.2 14B) ve sınırsız çevrimdışı Hareket Motorunu kullanabilirsiniz. Doğrudan resmi API için Ayarlar\'dan Google Gemini, OpenAI, Kling AI veya HuggingFace anahtarınızı ekleyebilirsiniz.',
+          'notice.vidTitle': 'Video Stüdyosu · LTX-2.5 Audio, Hunyuan 1.5, MiniMax H3 & Wan 2.2',
+          'notice.vidBadge': '4 Ücretsiz AI',
+          'notice.vidDesc': 'API anahtarı gerekmeden dört gerçek AI video motorunu (LTX-2.5 Audio, HunyuanVideo 1.5, MiniMax H3 ve Wan 2.2), Pollinations.ai video ağ geçidini ve sınırsız çevrimdışı Hareket Motorunu kullanabilirsiniz. Doğrudan resmi API için Ayarlar\'dan Google Gemini, OpenAI, Kling AI, Pollinations veya HuggingFace anahtarınızı ekleyebilirsiniz.',
           'dyn.itemsUnit': 'öğe',
           'dyn.vidNeedPrompt': 'Lütfen bir video promptu girin.',
           'dyn.vidNeedStart': 'Fotoğraftan Video modu için önce bir başlangıç fotoğrafı seçin.',
@@ -3381,7 +3514,7 @@
           'tour.s5Title': 'Video Üretim Modları',
           'tour.s5Body': 'Metinden Video, Fotoğraftan Video, Videoyu Düzenle, Videoyu Uzat ve 30 saniye – 5 dakikalık YouTube Uzun Video hattı arasında geçiş yapın.',
           'tour.s6Title': 'Video Motoru Seçici',
-          'tour.s6Body': '3 anahtarsız ücretsiz AI motoru (LTX-Video, LTX-2.3 Audio, Wan 2.2), sınırsız Çevrimdışı Hareket Motoru ve doğrudan resmi API motorları (Gemini Omni 1.2, Sora 2 Pro, Kling 3.0) burada listelenir.',
+          'tour.s6Body': '4 ücretsiz AI motoru (LTX-2.5 Audio, HunyuanVideo 1.5, MiniMax H3, Wan 2.2), Pollinations.ai video ağ geçidi, sınırsız Çevrimdışı Hareket Motoru ve doğrudan resmi API motorları (Gemini Omni 1.2, Sora 2 Pro, Kling 3.0) burada listelenir.',
           'tour.s7Title': 'Karakter Kilidi (Görsel Tutarlılık)',
           'tour.s7Body': 'Bir fotoğraf veya videodan karakter kaydedin; sabit seed, referans kare ve görsel tanım tüm sahnelerde ve sonraki videolarda aynı yüzü ve kıyafeti korur.',
           'tour.s8Title': 'Ses, Seslendirme ve Müzik',
@@ -3441,7 +3574,14 @@
           'pro.bgStudio': 'Stüdyo',
           'pro.bgGreen': 'Yeşil',
           'pro.bgSave': 'Arka Planla Kaydet',
-          'dyn.hfHint': 'Ücretsiz token: huggingface.co/settings/tokens → Read token alın. Video, RMBG, Upscale ve Lip-Sync için daha yüksek ücretsiz kota açar.',
+          'dyn.hfHint': 'Ücretsiz token: huggingface.co/settings/tokens → Read token alın. Video, RMBG, Upscale ve Lip-Sync için kişisel ücretsiz ZeroGPU kotası açar.',
+          'dyn.pollinationsHint': 'Tek anahtarla 40+ ekonomik AI video ve fotoğraf motoru: enter.pollinations.ai/keys → sk_ gizli anahtar alın.',
+          'dyn.vidHintLtx25': "Ücretsiz Sesli AI (Lightricks LTX-2.5). Ayarlar'dan ücretsiz HuggingFace token eklerseniz kişisel günlük ZeroGPU kotasıyla daha stabil çalışır.",
+          'dyn.vidHintHunyuan': 'Ücretsiz Hızlı AI (Tencent HunyuanVideo 1.5 · 6 adım). Metinde otomatik başlangıç karesi üretir; ücretsiz HF token önerilir.',
+          'dyn.vidHintMinimax': 'Ücretsiz AI (MiniMax H3). Metinden, fotoğraftan ve 2 kare (Baş+Son) geçişli video üretir; ücretsiz HF token önerilir.',
+          'dyn.vidHintPollinations': 'Pollinations.ai ekonomik bulut motoru (Ayarlar → Pollinations sk_ anahtarı). Yüksek hız, sıfır ZeroGPU kuyruğu.',
+          'err.switchPollinations': 'Pollinations Wan 2.2 Motoruna Geç',
+          'err.switchLtx25': 'LTX-2.5 Motoruna Geç',
           'dock.audio': 'Ses',
           'audioStudio.modCode': 'MOD-02B // SES & MÜZİK',
           'audioStudio.title': 'Ses Stüdyosu',
@@ -3528,6 +3668,7 @@
           'audioStudio.transcribeOk': 'Altyazı ve transkript hazır.',
           'audioStudio.uploaded': 'Ses dosyası yüklendi.',
           'audioStudio.deleted': 'Ses dosyası silindi.',
+          'audioStudio.deleteErr': 'Ses dosyası silinemedi.',
           'audioStudio.cloneReady': 'Referans ses örneği yüklendi.',
           'audioStudio.noActiveVideo': 'Video stüdyosunda aktif video yok.',
           'audioStudio.videoSrcSet': 'Aktif video ses kaynağı olarak seçildi.',
@@ -3555,7 +3696,7 @@
           'cfWiz.personalCardTitle': 'Önerilen: Kendi Ücretsiz Hesabın',
           'cfWiz.personalCardDesc': 'Kredi kartı gerekmez. Günlük 10.000 Neurons ücretsiz kota (~57 FLUX.1 görsel) yalnızca size özel olur, 00:00 UTC yenilenir.',
           'cfWiz.simTitle': 'Ortak Havuz Simülatörü',
-          'cfWiz.simSharedLbl': 'Ortak Havuz (Paylaşılan 10.000 N)',
+          'cfWiz.simSharedLbl': 'Ortak Ücretsiz Katman (10 fotoğraf/gün)',
           'cfWiz.simPersonalLbl': 'Kendi Hesabın (İzole 10.000 N)',
           'cfWiz.noCardNote': 'Kurulum yaklaşık 2 dakika sürer, kredi kartı veya abonelik istemez. Anahtarınız yalnızca cihazınızın şifreli kasasında saklanır.',
           'cfWiz.s2Title': '1) Ücretsiz Hesap Aç & Account ID Al',
@@ -3605,6 +3746,19 @@
           'tl.clearAll': 'Temizle',
           'tl.toVideoStudio': '→ Video Stüdyosu',
           'tl.inspectorBtn': 'Denetçi',
+          'tl.layoutBtn': '⊞ Yerleşim',
+          'tl.shortcutsBtn': '⌨ Kısayollar',
+          'tl.shortcutsTitle': 'KURGU KLAVYE KISAYOLLARI',
+          'tl.layoutTitle': 'Çalışma Alanı Yerleşimi',
+          'tl.layoutReset': 'Sıfırla',
+          'tl.presetDefault': 'Varsayılan',
+          'tl.presetMonitor': 'Büyük Ekran',
+          'tl.presetTimeline': 'Geniş Kurgu',
+          'tl.presetFocus': 'Odak Modu',
+          'tl.posLeftPanel': 'Sol Panel (Medya)',
+          'tl.posInspector': 'Denetçi Paneli',
+          'tl.posBoard': 'Timeline Paneli',
+          'tl.cardsBtn': 'Kartlar ▼',
           'tl.duckMusic': 'Konuşurken Müziği Kıs (Ducking)',
           'yt.fastReassemble': '⚡ Hızlı Birleştir',
           'yt.sendTimeline': '▦ Kurguya Gönder',
@@ -3613,7 +3767,7 @@
           'yt.regenSceneTip': 'Yalnızca bu sahneyi yeniden üret ve videoyu birleştir',
           'yt.reassembleOk': 'Video önbellekteki sahnelerden hızla birleştirildi.',
           'tl.dropTitle': 'VİDEOLARI ZAMAN ÇİZELGESİNE BIRAK',
-          'tl.dropDesc': 'MP4, WEBM veya MOV dosyaları doğrudan V1 kanalına eklenir',
+          'tl.dropDesc': 'MP4/WEBM/MOV ve PNG/JPG/WEBP dosyaları V1 kanalına, MP3/WAV/OGG/FLAC ses kanalına eklenir',
           'tl.previewEmptyTitle': 'KURGU ÖNİZLEME HAZIR',
           'tl.previewEmptyDesc': 'Sol paneldeki üretilen videoları aşağıdaki zaman çizelgesine sürükleyin, + ile ekleyin veya bilgisayarınızdan MP4/WEBM/MOV bırakın.',
           'tl.rendering': 'TİMELİNE RENDER EDİLİYOR...',
@@ -3623,6 +3777,18 @@
           'tl.addedFromDrop': 'Video zaman çizelgesine bırakıldı.',
           'tl.addFromLightbox': '+ Kurgu',
           'tl.binVideos': 'Videolar',
+          'tl.binPhotos': 'Fotoğraflar',
+          'tl.uploadPhotoBtn': '↑ Fotoğraf Yükle',
+          'tl.photoBinHint': "Fotoğrafları zaman çizelgesine sürükleyin veya + ile ekleyin; sağ Denetçi'den boyutlandırıp düzenleyin.",
+          'tl.binTransitions': 'Geçişler',
+          'tl.binEffects': 'Efektler',
+          'tl.trBinHint': 'Video ↔ Fotoğraf aralarındaki + ikonuna tıklayın veya geçiş kartını doğrudan sürükleyin.',
+          'tl.fxBinHint': 'Efekti seçili klibe tıklayarak uygulayın veya doğrudan V1 klip/fotoğraf üzerine bırakın.',
+          'tl.trApplyAll': 'Tüm Aralara',
+          'tl.fxApplyAll': 'Tümü',
+          'tl.fxClearAll': 'Sil',
+          'tl.photoBinEmpty': 'Henüz fotoğraf bulunamadı.',
+          'tl.photoAdded': 'Fotoğraf zaman çizelgesine eklendi.',
           'tl.binAudio': 'Sesler',
           'tl.uploadAudioBtn': '↑ Ses Yükle',
           'tl.openAudioStudio': '+ Ses Stüdyosu',
@@ -3766,14 +3932,14 @@
           'video.loopOn': 'Loop: On',
           'video.loopOff': 'Loop: Off',
           'video.emptyTitle': 'VIDEO CANVAS EMPTY',
-          'video.emptyDesc': 'Three keyless free AI video engines (LTX-Video, LTX-2.3 Audio & Wan 2.2) plus an unlimited offline Motion Engine are ready.',
+          'video.emptyDesc': 'Free AI video engines (LTX-2.5 Audio, HunyuanVideo 1.5, MiniMax H3 & Wan 2.2), Pollinations.ai, plus an unlimited offline Motion Engine are ready.',
           'video.loading': 'GENERATING VIDEO',
           'video.loadingHint': 'Free AI engines typically take 10–45s.',
           'video.pickerTitle': 'Pick Frame from Gallery',
           'video.pickerEmpty': 'No photos found in gallery yet.',
-          'notice.vidTitle': 'Video Studio · LTX-Video, LTX-2.3 & Wan 2.2',
-          'notice.vidBadge': '3 Free AI',
-          'notice.vidDesc': 'Use three real AI video engines (LTX-Video Distilled, LTX-2.3 Audio & Wan 2.2 14B) plus the unlimited offline Motion Engine with no API key. Add a direct Google Gemini, OpenAI, Kling AI, or HuggingFace key in Settings for flagship cloud models.',
+          'notice.vidTitle': 'Video Studio · LTX-2.5 Audio, Hunyuan 1.5, MiniMax H3 & Wan 2.2',
+          'notice.vidBadge': '4 Free AI',
+          'notice.vidDesc': 'Use four real AI video engines (LTX-2.5 Audio, HunyuanVideo 1.5, MiniMax H3 & Wan 2.2), the Pollinations.ai video gateway, plus the unlimited offline Motion Engine with no API key. Add a direct Google Gemini, OpenAI, Kling AI, Pollinations, or HuggingFace key in Settings for flagship cloud models.',
           'dyn.itemsUnit': 'items',
           'dyn.vidNeedPrompt': 'Please enter a video prompt.',
           'dyn.vidNeedStart': 'Please select a start frame image for Image-to-Video mode.',
@@ -3955,7 +4121,7 @@
           'tour.s5Title': 'Video Generation Modes',
           'tour.s5Body': 'Switch between Text-to-Video, Image-to-Video, Edit Video, Extend Video, and the 30s–5 min YouTube Long-Form pipeline.',
           'tour.s6Title': 'Video Engine Selector',
-          'tour.s6Body': 'Pick from 3 free keyless AI engines (LTX-Video, LTX-2.3 Audio, Wan 2.2), unlimited Offline Motion, or direct official engines (Gemini Omni 1.2, Sora 2 Pro, Kling 3.0).',
+          'tour.s6Body': 'Pick from 4 free AI engines (LTX-2.5 Audio, HunyuanVideo 1.5, MiniMax H3, Wan 2.2), Pollinations.ai video gateway, unlimited Offline Motion, or direct official engines (Gemini Omni 1.2, Sora 2 Pro, Kling 3.0).',
           'tour.s7Title': 'Character Lock (Consistency)',
           'tour.s7Body': 'Save a character from any photo or video. Its portrait, description, and fixed seed keep the same look across scenes and future videos.',
           'tour.s8Title': 'Audio, Voiceover & Music',
@@ -4015,7 +4181,14 @@
           'pro.bgStudio': 'Studio',
           'pro.bgGreen': 'Green',
           'pro.bgSave': 'Save with Backdrop',
-          'dyn.hfHint': 'Free token: huggingface.co/settings/tokens → create a Read token. Unlocks higher free quotas for Video, RMBG, Upscale & Lip-Sync.',
+          'dyn.hfHint': 'Free token: huggingface.co/settings/tokens → create a Read token. Unlocks personal free ZeroGPU quota for Video, RMBG, Upscale & Lip-Sync.',
+          'dyn.pollinationsHint': '40+ affordable AI video & image engines with one key: get a sk_ secret key at enter.pollinations.ai/keys.',
+          'dyn.vidHintLtx25': 'Free Audio AI (Lightricks LTX-2.5). Add a free HuggingFace token in Settings for reliable personal daily ZeroGPU quota.',
+          'dyn.vidHintHunyuan': 'Free Fast AI (Tencent HunyuanVideo 1.5 · 6 steps). Auto-generates starter frame from text; free HF token recommended.',
+          'dyn.vidHintMinimax': 'Free AI (MiniMax H3). Supports text, image, and 2-frame (Start+End) transitions; free HF token recommended.',
+          'dyn.vidHintPollinations': 'Pollinations.ai economical cloud engine (Settings → Pollinations sk_ key). Fast generation, zero ZeroGPU queue.',
+          'err.switchPollinations': 'Switch to Pollinations Wan 2.2',
+          'err.switchLtx25': 'Switch to LTX-2.5',
           'dock.audio': 'Audio',
           'audioStudio.modCode': 'MOD-02B // AUDIO & MUSIC',
           'audioStudio.title': 'Audio Studio',
@@ -4102,6 +4275,7 @@
           'audioStudio.transcribeOk': 'Transcript & captions ready.',
           'audioStudio.uploaded': 'Audio file uploaded.',
           'audioStudio.deleted': 'Audio file deleted.',
+          'audioStudio.deleteErr': 'Could not delete audio file.',
           'audioStudio.cloneReady': 'Voice reference sample loaded.',
           'audioStudio.noActiveVideo': 'No active video in Video Studio.',
           'audioStudio.videoSrcSet': 'Active video selected as audio source.',
@@ -4129,7 +4303,7 @@
           'cfWiz.personalCardTitle': 'Recommended: Own Free Account',
           'cfWiz.personalCardDesc': 'No credit card required. You get your own isolated 10,000 Neurons/day (~57 FLUX.1 images), resetting at 00:00 UTC.',
           'cfWiz.simTitle': 'Shared Pool Simulator',
-          'cfWiz.simSharedLbl': 'Shared Pool (Split 10,000 N)',
+          'cfWiz.simSharedLbl': 'Shared Free Tier (10 photos/day)',
           'cfWiz.simPersonalLbl': 'Your Account (Isolated 10,000 N)',
           'cfWiz.noCardNote': 'Setup takes ~2 minutes with no credit card or subscription. Your key is stored only in your device encrypted vault.',
           'cfWiz.s2Title': '1) Create Free Account & Get Account ID',
@@ -4179,6 +4353,19 @@
           'tl.clearAll': 'Clear',
           'tl.toVideoStudio': '→ Video Studio',
           'tl.inspectorBtn': 'Inspector',
+          'tl.layoutBtn': '⊞ Layout',
+          'tl.shortcutsBtn': '⌨ Shortcuts',
+          'tl.shortcutsTitle': 'TIMELINE KEYBOARD SHORTCUTS',
+          'tl.layoutTitle': 'Workspace Layout',
+          'tl.layoutReset': 'Reset',
+          'tl.presetDefault': 'Default',
+          'tl.presetMonitor': 'Big Monitor',
+          'tl.presetTimeline': 'Wide Timeline',
+          'tl.presetFocus': 'Focus Mode',
+          'tl.posLeftPanel': 'Left Panel (Media)',
+          'tl.posInspector': 'Inspector Panel',
+          'tl.posBoard': 'Timeline Panel',
+          'tl.cardsBtn': 'Cards ▼',
           'tl.duckMusic': 'Duck Music Under Voice',
           'yt.fastReassemble': '⚡ Fast Merge',
           'yt.sendTimeline': '▦ Send to Timeline',
@@ -4187,7 +4374,7 @@
           'yt.regenSceneTip': 'Regenerate only this scene and quickly reassemble',
           'yt.reassembleOk': 'Video quickly reassembled from cached scenes.',
           'tl.dropTitle': 'DROP VIDEOS ONTO TIMELINE',
-          'tl.dropDesc': 'MP4, WEBM or MOV files are appended directly to Track V1',
+          'tl.dropDesc': 'MP4/WEBM/MOV and PNG/JPG/WEBP files go to Track V1; MP3/WAV/OGG/FLAC go to Audio Track',
           'tl.previewEmptyTitle': 'TIMELINE PREVIEW READY',
           'tl.previewEmptyDesc': 'Drag generated videos from the left bin onto the timeline track, click +, or drop local MP4/WEBM/MOV files.',
           'tl.rendering': 'RENDERING TIMELINE...',
@@ -4197,6 +4384,18 @@
           'tl.addedFromDrop': 'Video dropped onto timeline.',
           'tl.addFromLightbox': '+ Timeline',
           'tl.binVideos': 'Videos',
+          'tl.binPhotos': 'Photos',
+          'tl.uploadPhotoBtn': '↑ Upload Photo',
+          'tl.photoBinHint': 'Drag photos onto the timeline or click +; resize and edit them in the right Inspector.',
+          'tl.binTransitions': 'Transitions',
+          'tl.binEffects': 'Effects',
+          'tl.trBinHint': 'Click the + joint between Video ↔ Photo clips or drag a transition card directly onto any seam.',
+          'tl.fxBinHint': 'Click an effect to apply it to the selected clip, or drag it onto any V1 video or photo.',
+          'tl.trApplyAll': 'All Seams',
+          'tl.fxApplyAll': 'All',
+          'tl.fxClearAll': 'Clear',
+          'tl.photoBinEmpty': 'No photos found yet.',
+          'tl.photoAdded': 'Photo added to timeline.',
           'tl.binAudio': 'Audio',
           'tl.uploadAudioBtn': '↑ Upload Audio',
           'tl.openAudioStudio': '+ Audio Studio',
@@ -4305,6 +4504,7 @@
           hintKey: 'dyn.klingHint',
         },
         { id: 'huggingface', name: 'HuggingFace', modelTr: 'FLUX.1 Schnell / ZeroGPU Yüksek Ücretsiz Kota', modelEn: 'FLUX.1 Schnell / Higher Free ZeroGPU Quota', placeholderTr: 'hf_...', placeholderEn: 'hf_...', hintKey: 'dyn.hfHint' },
+        { id: 'pollinations', name: 'Pollinations.ai', modelTr: 'Wan 2.2 Fast ($0.01/sn) · HappyWan · LTX-2.5 · Seedance · Veo 3.1', modelEn: 'Wan 2.2 Fast ($0.01/s) · HappyWan · LTX-2.5 · Seedance · Veo 3.1', placeholderTr: 'sk_...', placeholderEn: 'sk_...', hintKey: 'dyn.pollinationsHint' },
       ];
 
       const RES_MAP = {
@@ -4379,10 +4579,18 @@
 
       const VIDEO_MODEL_LABELS = {
         tr: {
-          hf_ltx_free: 'LTX-Video Distilled (Ücretsiz · Anahtarsız AI)',
-          hf_ltx23_free: 'LTX-2.3 Audio (Ücretsiz · Anahtarsız Sesli AI)',
-          hf_wan_free: 'Wan 2.2 14B AOTI (Ücretsiz · Anahtarsız AI)',
+          hf_ltx25_free: 'LTX-2.5 Audio (Ücretsiz · Sesli AI · HF)',
+          hf_hunyuan15_free: 'HunyuanVideo 1.5 (Ücretsiz · Hızlı AI · HF)',
+          hf_minimax_h3_free: 'MiniMax H3 (Ücretsiz · 2 Kare Geçişli AI · HF)',
+          hf_ltx_free: 'LTX-2.5 Audio (Ücretsiz · Sesli AI · HF)',
+          hf_ltx23_free: 'LTX-2.5 Audio (Ücretsiz · Sesli AI · HF)',
+          hf_wan_free: 'Wan 2.2 14B (Ücretsiz · 2 Kare Geçişli AI · HF)',
           local_motion: 'Sinematik Hareket Motoru (Ücretsiz · Çevrimdışı)',
+          pol_wan22_fast: 'Pollinations — Wan 2.2 Fast (Ekonomik · $0.01/sn)',
+          pol_happywan: 'Pollinations — HappyWan (Sesli AI · $0.025/sn)',
+          pol_ltx25_fast: 'Pollinations — LTX-2.5 Fast (Sesli AI · $0.03/sn)',
+          pol_seedance_fast: 'Pollinations — Seedance Pro Fast ($0.02/sn)',
+          pol_veo31_fast: 'Pollinations — Google Veo 3.1 Fast (Sesli AI)',
           gemini_omni_video: 'Google Gemini — Omni 1.2 Flash (Sesli AI Video)',
           openai_sora2_pro: 'OpenAI — Sora 2 Pro (HD · Sesli AI Video)',
           openai_sora2: 'OpenAI — Sora 2 (Sesli AI Video)',
@@ -4391,10 +4599,18 @@
           upload: 'Yüklenen Video',
         },
         en: {
-          hf_ltx_free: 'LTX-Video Distilled (Free · Keyless AI)',
-          hf_ltx23_free: 'LTX-2.3 Audio (Free · Keyless Audio AI)',
-          hf_wan_free: 'Wan 2.2 14B AOTI (Free · Keyless AI)',
+          hf_ltx25_free: 'LTX-2.5 Audio (Free · Audio AI · HF)',
+          hf_hunyuan15_free: 'HunyuanVideo 1.5 (Free · Fast AI · HF)',
+          hf_minimax_h3_free: 'MiniMax H3 (Free · 2-Frame AI · HF)',
+          hf_ltx_free: 'LTX-2.5 Audio (Free · Audio AI · HF)',
+          hf_ltx23_free: 'LTX-2.5 Audio (Free · Audio AI · HF)',
+          hf_wan_free: 'Wan 2.2 14B (Free · 2-Frame AI · HF)',
           local_motion: 'Cinematic Motion Engine (Free · Offline)',
+          pol_wan22_fast: 'Pollinations — Wan 2.2 Fast (Eco · $0.01/s)',
+          pol_happywan: 'Pollinations — HappyWan (Audio AI · $0.025/s)',
+          pol_ltx25_fast: 'Pollinations — LTX-2.5 Fast (Audio AI · $0.03/s)',
+          pol_seedance_fast: 'Pollinations — Seedance Pro Fast ($0.02/s)',
+          pol_veo31_fast: 'Pollinations — Google Veo 3.1 Fast (Audio AI)',
           gemini_omni_video: 'Google Gemini — Omni 1.2 Flash (AI Audio Video)',
           openai_sora2_pro: 'OpenAI — Sora 2 Pro (HD · AI Audio Video)',
           openai_sora2: 'OpenAI — Sora 2 (AI Audio Video)',
@@ -4543,9 +4759,10 @@
         styles: DEFAULT_STYLES,
         lastModels: [{ id: 'pollinations', label: 'Pollinations.ai — Flux (Ücretsiz)', enabled: true }],
         lastVideoModels: [
-          { id: 'hf_ltx_free', label: 'LTX-Video Distilled (Ücretsiz · Anahtarsız AI)', enabled: true, requires_key: false },
-          { id: 'hf_ltx23_free', label: 'LTX-2.3 Audio (Ücretsiz · Anahtarsız Sesli AI)', enabled: true, requires_key: false },
-          { id: 'hf_wan_free', label: 'Wan 2.2 14B AOTI (Ücretsiz · Anahtarsız AI)', enabled: true, requires_key: false },
+          { id: 'hf_ltx25_free', label: 'LTX-2.5 Audio (Ücretsiz · Sesli AI · HF)', enabled: true, requires_key: false },
+          { id: 'hf_hunyuan15_free', label: 'HunyuanVideo 1.5 (Ücretsiz · Hızlı AI · HF)', enabled: true, requires_key: false },
+          { id: 'hf_minimax_h3_free', label: 'MiniMax H3 (Ücretsiz · 2 Kare Geçişli AI · HF)', enabled: true, requires_key: false },
+          { id: 'hf_wan_free', label: 'Wan 2.2 14B (Ücretsiz · 2 Kare Geçişli AI · HF)', enabled: true, requires_key: false },
           { id: 'local_motion', label: 'Sinematik Hareket Motoru (Ücretsiz · Çevrimdışı)', enabled: true, requires_key: false },
         ],
         videoMotions: DEFAULT_VIDEO_MOTIONS,
@@ -4756,6 +4973,18 @@
         if (window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.onLanguageChange === 'function') {
           window.StudioTimelineCapCut.onLanguageChange();
         }
+        if (window.StudioTimelineLayout && typeof window.StudioTimelineLayout.onLanguageChange === 'function') {
+          window.StudioTimelineLayout.onLanguageChange();
+        }
+        if (window.StudioTimelineDirect && typeof window.StudioTimelineDirect.render === 'function') {
+          window.StudioTimelineDirect.render();
+        }
+        if (window.StudioTimelineShortcuts && typeof window.StudioTimelineShortcuts.onLanguageChange === 'function') {
+          window.StudioTimelineShortcuts.onLanguageChange();
+        }
+        if (window.StudioTimelinePhotos && typeof window.StudioTimelinePhotos.onLanguageChange === 'function') {
+          window.StudioTimelinePhotos.onLanguageChange();
+        }
         if (!silent) showToast(t('toast.lang'), 'info');
       }
 
@@ -4868,13 +5097,19 @@
 
       function updateVideoSpecStrip(pingKey = '') {
         const mSel = $('vid-model-select');
-        const modelId = mSel ? mSel.value : 'hf_ltx_free';
-        const isFree = ['hf_ltx_free', 'hf_ltx23_free', 'hf_wan_free', 'local_motion'].includes(modelId);
+        const modelId = mSel ? mSel.value : 'hf_ltx25_free';
+        const isFree = ['hf_ltx25_free', 'hf_hunyuan15_free', 'hf_minimax_h3_free', 'hf_wan_free', 'local_motion'].includes(modelId);
         const mShort = {
-          hf_ltx_free: 'LTX-VIDEO',
-          hf_ltx23_free: 'LTX-2.3 AUDIO',
+          hf_ltx25_free: 'LTX-2.5 AUDIO',
+          hf_hunyuan15_free: 'HUNYUAN 1.5',
+          hf_minimax_h3_free: 'MINIMAX H3',
           hf_wan_free: 'WAN 2.2 14B',
           local_motion: 'LOCAL MOTION',
+          pol_wan22_fast: 'POL WAN 2.2',
+          pol_happywan: 'POL HAPPYWAN',
+          pol_ltx25_fast: 'POL LTX-2.5',
+          pol_seedance_fast: 'POL SEEDANCE',
+          pol_veo31_fast: 'POL VEO 3.1',
           gemini_omni_video: 'OMNI 1.2 FLASH',
           openai_sora2_pro: 'SORA 2 PRO',
           openai_sora2: 'SORA 2',
@@ -4923,7 +5158,7 @@
         const voiceOn = $('vid-voice-select') && $('vid-voice-select').value !== 'none';
         const ambOn = $('vid-ambient-select') && $('vid-ambient-select').value !== 'none';
         const musicOn = !!state.musicTrack;
-        const nativeAvail = ['gemini_omni_video', 'openai_sora2_pro', 'openai_sora2', 'kling_direct', 'kling_v26', 'hf_ltx23_free'].includes(modelId);
+        const nativeAvail = ['gemini_omni_video', 'openai_sora2_pro', 'openai_sora2', 'kling_direct', 'kling_v26', 'hf_ltx25_free', 'pol_happywan', 'pol_ltx25_fast', 'pol_veo31_fast'].includes(modelId);
         const nativeOn = nativeAvail && $('vid-native-audio') && $('vid-native-audio').checked && state.videoMode !== 'youtube';
         const audioParts = [];
         if (voiceOn) audioParts.push(t('spec.tts'));
@@ -5655,8 +5890,8 @@
             badgeEn: 'HTTP 402',
             title: isEn ? 'Free Cooldown Limit Reached' : 'Ücretsiz Hız Limiti Doldu',
             why: isEn
-              ? 'Pollinations.ai allows 1 free image every 45 seconds per network. Wait for the countdown timer to finish, or switch to Cloudflare Workers AI (10,000 free Neurons/day, no watermark).'
-              : 'Pollinations.ai ücretsiz katmanda ağ başına 45 saniyede 1 görsel izni verir. Sayacın bitmesini bekleyebilir veya doğrudan Cloudflare Workers AI (filigransız, günlük 10.000 ücretsiz Neurons) seçebilirsiniz.',
+              ? 'Pollinations.ai allows 1 free image every 45 seconds per network. Wait for the countdown timer to finish, or switch to Cloudflare Workers AI (no watermark, 10 free photos/day on shared tier; 10,000 Neurons/day with your personal Cloudflare account).'
+              : 'Pollinations.ai ücretsiz katmanda ağ başına 45 saniyede 1 görsel izni verir. Sayacın bitmesini bekleyebilir veya doğrudan Cloudflare Workers AI (filigransız, ortak katmanda günlük 10 ücretsiz fotoğraf; kişisel Cloudflare hesabıyla 10.000 Neurons) seçebilirsiniz.',
             raw,
           };
         }
@@ -5676,23 +5911,51 @@
         if (codeUpper === 'CF_NEURONS_LIMIT' || codeUpper === 'HTTP_429' || lower.includes('429') || lower.includes('quota') || lower.includes('limitine')) {
           const isGemini = lower.includes('gemini') || lower.includes('faturalandırma') || lower.includes('billing');
           const isVideoCtx = context === 'video' || lower.includes('video') || lower.includes('omni');
+          const isCfExplicit = codeUpper === 'CF_NEURONS_LIMIT' || lower.includes('cloudflare') || lower.includes('neuron');
+          if (isGemini) {
+            return {
+              badge: codeUpper === 'CF_NEURONS_LIMIT' ? 'KOTA' : 'HTTP 429',
+              badgeEn: codeUpper === 'CF_NEURONS_LIMIT' ? 'QUOTA' : 'HTTP 429',
+              title: isEn ? 'Gemini Billing / Quota Required' : 'Gemini Kota / Faturalandırma Gerekli',
+              why: isVideoCtx
+                ? (isEn
+                    ? 'Google AI Studio free tier does not include video generation quota (Gemini Omni 1.2 Flash). Enable pay-as-you-go billing on your Google AI Studio account, or switch to free LTX-2.5 Audio / HunyuanVideo 1.5 / Wan 2.2 / Pollinations.ai or Offline Motion.'
+                    : 'Google AI Studio ücretsiz katmanında video üretim kotası kapalıdır (Gemini Omni 1.2 Flash). Google AI Studio hesabınızda faturalandırmayı açabilir veya ücretsiz LTX-2.5 Audio / HunyuanVideo 1.5 / Wan 2.2 / Pollinations.ai ya da Çevrimdışı Hareket Motorunu kullanabilirsiniz.')
+                : (isEn
+                    ? 'Google AI Studio free tier does not include image generation quota. Enable pay-as-you-go billing on your Google AI Studio account or use Cloudflare Workers AI for free.'
+                    : 'Google AI Studio ücretsiz katmanında görsel üretim kotası kapalıdır. Google AI Studio hesabınızda faturalandırmayı açabilir veya ücretsiz Cloudflare Workers AI seçeneğini kullanabilirsiniz.'),
+              raw,
+            };
+          }
+          if (isVideoCtx && !isCfExplicit) {
+            return {
+              badge: 'VIDEO KOTA',
+              badgeEn: 'VIDEO QUOTA',
+              title: isEn ? 'Video Engine Quota / Rate Limit Reached' : 'Video Motoru Kota / Hız Limiti Doldu',
+              why: isEn
+                ? 'The free video servers (HuggingFace ZeroGPU / Pollinations) hit a temporary quota or rate limit. Switch to the unlimited Offline Motion Engine, add a free HuggingFace / Pollinations key in Settings, or use official Gemini / OpenAI / Kling API keys.'
+                : 'Ücretsiz video sunucuları (HuggingFace ZeroGPU / Pollinations) geçici kota veya hız sınırına ulaştı. Sınırsız Çevrimdışı Hareket Motoruna geçebilir, Ayarlar’dan ücretsiz HuggingFace / Pollinations anahtarı ekleyebilir veya resmi Gemini / OpenAI / Kling anahtarınızı kullanabilirsiniz.',
+              raw,
+            };
+          }
+          if (!state.cfPersonal) {
+            return {
+              badge: 'ORTAK KOTA',
+              badgeEn: 'SHARED QUOTA',
+              title: isEn ? 'Shared Free Pool Limit Reached' : 'Ortak Ücretsiz Havuz Limiti Doldu',
+              why: isEn
+                ? 'The shared free Cloudflare pool (10 photos/day per user, shared upstream capacity) has reached its daily limit. It resets at 00:00 UTC. Click "Link Your Own Free Cloudflare Account" for an isolated 10,000 Neurons/day (~57 images/day) quota, or add a Gemini / OpenAI key in Settings.'
+                : 'Ortak ücretsiz Cloudflare havuzu (kişi başı günlük 10 fotoğraf, paylaşılan üst kapasite) günlük limitine ulaştı. Kota her gece 00:00 UTC\'de sıfırlanır. "✦ Kendi Ücretsiz Cloudflare Hesabını Bağla" ile size özel 10.000 Neurons/gün (~57 görsel/gün) kotaya geçebilir veya Ayarlar\'dan Gemini / OpenAI anahtarı ekleyebilirsiniz.',
+              raw,
+            };
+          }
           return {
-            badge: codeUpper === 'CF_NEURONS_LIMIT' ? 'KOTA' : 'HTTP 429',
-            badgeEn: codeUpper === 'CF_NEURONS_LIMIT' ? 'QUOTA' : 'HTTP 429',
-            title: isGemini
-              ? (isEn ? 'Gemini Billing / Quota Required' : 'Gemini Kota / Faturalandırma Gerekli')
-              : (isEn ? 'Daily Rate Limit Reached' : 'Günlük İstek Limiti Doldu'),
-            why: isGemini
-              ? (isVideoCtx
-                  ? (isEn
-                      ? 'Google AI Studio free tier does not include video generation quota (Gemini Omni 1.2 Flash). Enable pay-as-you-go billing on your Google AI Studio account, or switch to free LTX-Video / LTX-2.3 / Wan 2.2 or Offline Motion.'
-                      : 'Google AI Studio ücretsiz katmanında video üretim kotası kapalıdır (Gemini Omni 1.2 Flash). Google AI Studio hesabınızda faturalandırmayı açabilir veya ücretsiz LTX-Video / LTX-2.3 / Wan 2.2 ya da Çevrimdışı Hareket Motorunu kullanabilirsiniz.')
-                  : (isEn
-                      ? 'Google AI Studio free tier does not include image generation quota. Enable pay-as-you-go billing on your Google AI Studio account or use Cloudflare Workers AI for free.'
-                      : 'Google AI Studio ücretsiz katmanında görsel üretim kotası kapalıdır. Google AI Studio hesabınızda faturalandırmayı açabilir veya ücretsiz Cloudflare Workers AI seçeneğini kullanabilirsiniz.'))
-              : (isEn
-                  ? 'Cloudflare Workers AI daily free allowance (10,000 Neurons/day) has been reached. Quota resets daily at 00:00 UTC, or add your own API key in Settings for unlimited use.'
-                  : 'Cloudflare Workers AI günlük ücretsiz üst sınırına (10.000 Neurons/gün) ulaşıldı. Kota her gece 00:00 UTC\'de sıfırlanır; isterseniz Ayarlar sekmesinden kendi API anahtarınızı ekleyerek sınırsız devam edebilirsiniz.'),
+            badge: 'KİŞİSEL KOTA',
+            badgeEn: 'PERSONAL QUOTA',
+            title: isEn ? 'Personal Cloudflare Quota Reached (10,000 Neurons/day)' : 'Kişisel Cloudflare Kotası Doldu (10.000 Neurons/gün)',
+            why: isEn
+              ? 'Your personal Cloudflare Workers AI daily allowance (10,000 Neurons/day) has been reached. Quota resets daily at 00:00 UTC, or add a Gemini / OpenAI API key in Settings for unlimited use.'
+              : 'Kişisel Cloudflare Workers AI günlük kotanıza (10.000 Neurons/gün) ulaşıldı. Kota her gece 00:00 UTC\'de sıfırlanır; isterseniz Ayarlar sekmesinden Gemini / OpenAI anahtarınızı ekleyerek devam edebilirsiniz.',
             raw,
           };
         }
@@ -5757,8 +6020,8 @@
             badgeEn: 'KEYFRAME',
             title: isEn ? 'Starter Frame Free Limit Hit' : 'Başlangıç Karesi Ücretsiz Limiti Doldu',
             why: isEn
-              ? 'This video engine first tried to generate a starter image via free Cloudflare FLUX / Pollinations, and both hit temporary limits. Switch to LTX-Video / LTX-2.3 (direct text-to-video), upload your own image in Image-to-Video mode, or wait a moment and retry.'
-              : 'Bu video motoru metinden başlangıç karesi üretirken ücretsiz Cloudflare FLUX ve yedek Pollinations limitine takıldı. Doğrudan metinden üreten LTX-Video / LTX-2.3 seçebilir, Fotoğraftan Video modunda kendi görselinizi yükleyebilir veya birkaç saniye bekleyip tekrar deneyebilirsiniz.',
+              ? 'This video engine first tried to generate a starter image via free Cloudflare FLUX / Pollinations, and both hit temporary limits. Switch to LTX-2.5 Audio / HunyuanVideo 1.5 (direct text-to-video), upload your own image in Image-to-Video mode, or wait a moment and retry.'
+              : 'Bu video motoru metinden başlangıç karesi üretirken ücretsiz Cloudflare FLUX ve yedek Pollinations limitine takıldı. Doğrudan metinden üreten LTX-2.5 Audio / HunyuanVideo 1.5 seçebilir, Fotoğraftan Video modunda kendi görselinizi yükleyebilir veya birkaç saniye bekleyip tekrar deneyebilirsiniz.',
             raw,
           };
         }
@@ -5781,8 +6044,8 @@
             badgeEn: 'HTTP 429',
             title: isEn ? 'Gemini Video Billing Required' : 'Gemini Video İçin Faturalandırma Gerekli',
             why: isEn
-              ? 'Gemini Omni 1.2 Flash video generation requires billing enabled in Google AI Studio. Switch to LTX-Video, Wan 2.2, or Offline Motion Engine to generate for free.'
-              : 'Gemini Omni 1.2 Flash video üretimi Google AI Studio’da faturalandırma gerektirir. Ücretsiz devam etmek için LTX-Video, Wan 2.2 veya Çevrimdışı Hareket Motorunu seçebilirsiniz.',
+              ? 'Gemini Omni 1.2 Flash video generation requires billing enabled in Google AI Studio. Switch to LTX-2.5 Audio, HunyuanVideo 1.5, Wan 2.2, Pollinations.ai, or Offline Motion Engine to generate for free.'
+              : 'Gemini Omni 1.2 Flash video üretimi Google AI Studio’da faturalandırma gerektirir. Ücretsiz devam etmek için LTX-2.5 Audio, HunyuanVideo 1.5, Wan 2.2, Pollinations.ai veya Çevrimdışı Hareket Motorunu seçebilirsiniz.',
             raw,
           };
         }
@@ -5793,8 +6056,8 @@
             badgeEn: 'KLING CREDIT',
             title: isEn ? 'Kling API Balance Insufficient' : 'Kling API Bakiyesi Yetersiz',
             why: isEn
-              ? 'Free credits on the Kling AI website are separate from Kling Developer API credits (Resource Pack). Check your Developer Console balance or switch to LTX-Video, LTX-2.3, Wan 2.2, or Offline Motion.'
-              : 'Kling AI web sitesindeki ücretsiz krediler ile Developer API kredileri (Resource Pack) birbirinden ayrıdır. Developer Console bakiyesini kontrol edebilir veya ücretsiz LTX-Video / LTX-2.3 / Wan 2.2 / Hareket Motoruna geçebilirsiniz.',
+              ? 'Free credits on the Kling AI website are separate from Kling Developer API credits (Resource Pack). Check your Developer Console balance or switch to LTX-2.5 Audio, HunyuanVideo 1.5, Wan 2.2, Pollinations.ai, or Offline Motion.'
+              : 'Kling AI web sitesindeki ücretsiz krediler ile Developer API kredileri (Resource Pack) birbirinden ayrıdır. Developer Console bakiyesini kontrol edebilir veya ücretsiz LTX-2.5 Audio / HunyuanVideo 1.5 / Wan 2.2 / Pollinations.ai / Hareket Motoruna geçebilirsiniz.',
             raw,
           };
         }
@@ -5934,8 +6197,12 @@
           if (curModel !== 'local_motion') {
             actions.appendChild(makeSwitchBtn(t('err.switchLocal'), 'local_motion', true));
           }
-          if (codeUpper === 'KEYFRAME_LIMIT' && curModel !== 'hf_ltx_free') {
-            actions.appendChild(makeSwitchBtn(t('err.switchLtx'), 'hf_ltx_free', false));
+          const polReady = (state.lastVideoModels || []).some((m) => m.id === 'pol_wan22_fast' && m.enabled);
+          if (polReady && !String(curModel || '').startsWith('pol_')) {
+            actions.appendChild(makeSwitchBtn(t('err.switchPollinations'), 'pol_wan22_fast', false));
+          }
+          if (codeUpper === 'KEYFRAME_LIMIT' && curModel !== 'hf_ltx25_free') {
+            actions.appendChild(makeSwitchBtn(t('err.switchLtx25'), 'hf_ltx25_free', false));
           }
           const klingReady = (state.lastVideoModels || []).some((m) => m.id === 'kling_direct' && m.enabled);
           if (klingReady && curModel !== 'kling_direct') {
@@ -6160,9 +6427,9 @@
         });
         const modelId = $('vid-model-select').value;
         $('vid-motion-wrap').classList.toggle('hidden', modelId !== 'local_motion' || state.videoMode === 'v2v' || isYt);
-        const supportsEnd = ['local_motion', 'gemini_omni_video', 'kling_direct', 'kling_v26'].includes(modelId);
+        const supportsEnd = ['local_motion', 'hf_minimax_h3_free', 'hf_wan_free', 'gemini_omni_video', 'kling_direct', 'kling_v26'].includes(modelId);
         $('vid-end-card').classList.toggle('hidden', !supportsEnd);
-        const hasNativeAudio = ['gemini_omni_video', 'openai_sora2_pro', 'openai_sora2', 'kling_direct', 'kling_v26', 'hf_ltx23_free'].includes(modelId);
+        const hasNativeAudio = ['gemini_omni_video', 'openai_sora2_pro', 'openai_sora2', 'kling_direct', 'kling_v26', 'hf_ltx25_free', 'pol_happywan', 'pol_ltx25_fast', 'pol_veo31_fast'].includes(modelId);
         $('vid-native-audio-wrap').classList.toggle('hidden', !hasNativeAudio || isYt);
         const voiceVal = $('vid-voice-select').value;
         $('vid-narration-wrap').classList.toggle('hidden', isYt || !voiceVal || voiceVal === 'none');
@@ -6340,14 +6607,18 @@
       function updateVideoModelHint() {
         const val = $('vid-model-select').value;
         const hint = $('vid-model-hint');
-        if (val === 'hf_ltx_free') {
-          hint.textContent = t('dyn.vidHintLtx');
-        } else if (val === 'hf_ltx23_free') {
-          hint.textContent = t('dyn.vidHintLtx23');
+        if (val === 'hf_ltx25_free') {
+          hint.textContent = t('dyn.vidHintLtx25');
+        } else if (val === 'hf_hunyuan15_free') {
+          hint.textContent = t('dyn.vidHintHunyuan');
+        } else if (val === 'hf_minimax_h3_free') {
+          hint.textContent = t('dyn.vidHintMinimax');
         } else if (val === 'hf_wan_free') {
           hint.textContent = t('dyn.vidHintWan');
         } else if (val === 'local_motion') {
           hint.textContent = t('dyn.vidHintLocal');
+        } else if (String(val || '').startsWith('pol_')) {
+          hint.textContent = t('dyn.vidHintPollinations');
         } else {
           hint.textContent = t('dyn.vidHintByok');
         }
@@ -6362,7 +6633,8 @@
         const prev = select.value;
         while (select.firstChild) select.removeChild(select.firstChild);
 
-        let fallback = 'hf_ltx_free';
+        let fallback = 'hf_ltx25_free';
+        let polOk = false;
         let prevOk = false;
         list.forEach((m) => {
           const opt = document.createElement('option');
@@ -6371,10 +6643,11 @@
           opt.textContent = m.enabled ? lbl : `${lbl} — [${t('dyn.keyReq')}]`;
           opt.disabled = !m.enabled;
           if (m.id === prev && m.enabled) prevOk = true;
-          if (m.id === 'hf_ltx_free' && m.enabled) fallback = m.id;
+          if (m.id === 'pol_wan22_fast' && m.enabled) polOk = true;
+          if (m.id === 'hf_ltx25_free' && m.enabled) fallback = m.id;
           select.appendChild(opt);
         });
-        select.value = prevOk ? prev : fallback;
+        select.value = prevOk ? prev : (polOk ? 'pol_wan22_fast' : fallback);
         updateVideoModelHint();
       }
 
@@ -7746,6 +8019,7 @@
         cmpBtn.addEventListener('pointercancel', showAfter);
 
         document.addEventListener('keydown', (ev) => {
+          if (state.activeTab !== 'photo') return;
           const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
           if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
           if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !ev.shiftKey) {
@@ -7977,6 +8251,7 @@
           if (state.tourActive) showTourStep(state.tourStep);
         });
         document.addEventListener('keydown', (ev) => {
+          if (state.activeTab !== 'photo') return;
           const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
           if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
           if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
@@ -8327,5 +8602,11 @@
   <script src="youtube_scenes.js"></script>
   <script src="timeline_inspector.js"></script>
   <script src="timeline_capcut.js"></script>
+  <script src="timeline_layout.js"></script>
+  <script src="timeline_direct.js"></script>
+  <script src="timeline_audio_mix.js"></script>
+  <script src="timeline_photos.js"></script>
+  <script src="timeline_effects.js"></script>
+  <script src="timeline_shortcuts.js"></script>
 </body>
 </html>

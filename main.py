@@ -122,6 +122,8 @@ _SAFE_EXTERNAL_HOSTS = {
     "huggingface.co",
     "github.com",
     "app.klingai.com",
+    "enter.pollinations.ai",
+    "pollinations.ai",
 }
 
 
@@ -194,6 +196,7 @@ class StudioAPI:
             "filename": filename,
             "rel_path": f"outputs/images/{filename}",
             "abs_path": str(dest),
+            "image_url": self._media_server.url_for(dest),
             "data_url": f"data:{mime_type};base64,{b64}",
             "width": width,
             "height": height,
@@ -308,6 +311,7 @@ class StudioAPI:
             "filename": out_name,
             "rel_path": f"outputs/images/{out_name}",
             "abs_path": str(dest),
+            "image_url": self._media_server.url_for(dest),
             "data_url": f"data:{mime_type};base64,{b64}",
             "width": width,
             "height": height,
@@ -691,7 +695,7 @@ class StudioAPI:
         self,
         prompt: str,
         mode: str = "t2v",
-        model_id: str = "hf_ltx_free",
+        model_id: str = "hf_ltx25_free",
         aspect_ratio: str = "16:9",
         duration: int = 5,
         resolution: str = "720p",
@@ -845,6 +849,51 @@ class StudioAPI:
             except OSError:
                 continue
         return videos
+
+    def list_images(self) -> list[dict[str, Any]]:
+        """Fast image-only listing with local HTTP URLs for the Timeline Photo Bin."""
+        if not OUTPUTS_DIR.exists():
+            return []
+
+        items: list[tuple[float, Path]] = []
+        for path in OUTPUTS_DIR.rglob("*"):
+            if ".thumbs" in path.parts or ".characters" in path.parts or ".projects" in path.parts:
+                continue
+            if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS:
+                try:
+                    mtime = path.stat().st_mtime
+                except OSError:
+                    continue
+                items.append((mtime, path))
+
+        items.sort(key=lambda pair: pair[0], reverse=True)
+        images: list[dict[str, Any]] = []
+        for mtime, path in items[:80]:
+            try:
+                stat = path.stat()
+                rel = path.relative_to(BASE_DIR).as_posix()
+                w, h = 0, 0
+                try:
+                    with Image.open(path) as im:
+                        w, h = im.size
+                except Exception:
+                    pass
+                images.append(
+                    {
+                        "media_type": "image",
+                        "filename": path.name,
+                        "rel_path": rel,
+                        "abs_path": str(path),
+                        "width": int(w),
+                        "height": int(h),
+                        "size_kb": round(stat.st_size / 1024, 1),
+                        "created_at": datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"),
+                        "image_url": self._media_server.url_for(path),
+                    }
+                )
+            except OSError:
+                continue
+        return images
 
     def list_gallery(self) -> list[dict[str, Any]]:
         if not OUTPUTS_DIR.exists():

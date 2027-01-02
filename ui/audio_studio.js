@@ -420,6 +420,51 @@
     setStageMode('foley');
   }
 
+  async function deleteAudioFile(absPath) {
+    const bridge = api();
+    if (!bridge || !absPath) return;
+    const isCurrent = Boolean(aState.currentAudio && aState.currentAudio.abs_path === absPath);
+    const p = $('audio-player');
+    if (p && (isCurrent || (p.getAttribute('src') && aState.currentAudio && aState.currentAudio.audio_url && p.src === aState.currentAudio.audio_url))) {
+      p.pause();
+      p.removeAttribute('src');
+      p.load();
+    }
+    if (window.StudioPro && window.StudioPro._tl && typeof window.StudioPro._tl.stopAudioPreview === 'function') {
+      window.StudioPro._tl.stopAudioPreview();
+    }
+    if (window.StudioTimelineAudioMix && typeof window.StudioTimelineAudioMix.releaseAll === 'function') {
+      window.StudioTimelineAudioMix.releaseAll();
+    }
+    await new Promise((r) => setTimeout(r, 60));
+    const res = await bridge.delete_audio(absPath);
+    if (!res || !res.ok) {
+      const errMsg = (res && res.error) || tr('audioStudio.deleteErr', 'Ses dosyası silinemedi.');
+      setError(errMsg);
+      toast(errMsg, 'err');
+      return;
+    }
+    if (isCurrent) {
+      aState.currentAudio = null;
+      if ($('audio-stage-filename')) $('audio-stage-filename').textContent = '—';
+      if ($('audio-action-dock')) {
+        $('audio-action-dock').classList.add('hidden');
+        $('audio-action-dock').classList.remove('flex');
+      }
+      if ($('btn-audio-delete')) $('btn-audio-delete').disabled = true;
+      setStageMode('empty');
+    }
+    if (aState.toolSource && aState.toolSource.abs_path === absPath) {
+      aState.toolSource = null;
+    }
+    syncToolSourceLabel();
+    toast(tr('audioStudio.deleted', 'Ses dosyası silindi.'), 'info');
+    await refreshLibrary();
+    if (window.StudioPro && window.StudioPro._tl && typeof window.StudioPro._tl.refreshAudioBin === 'function') {
+      window.StudioPro._tl.refreshAudioBin();
+    }
+  }
+
   async function refreshLibrary() {
     const bridge = api();
     const listEl = $('audio-library-list');
@@ -467,26 +512,8 @@
         delBtn.className = 'font-mono text-[11px] text-muted hover:text-[#EF4444] bg-transparent border-0 px-1 cursor-pointer shrink-0';
         delBtn.textContent = '×';
         delBtn.title = tr('dyn.delete', 'Sil');
-        delBtn.addEventListener('click', async () => {
-          const res = await bridge.delete_audio(item.abs_path);
-          if (res && res.ok) {
-            if (aState.currentAudio && aState.currentAudio.abs_path === item.abs_path) {
-              aState.currentAudio = null;
-              const p = $('audio-player');
-              if (p) {
-                p.pause();
-                p.removeAttribute('src');
-              }
-              if ($('audio-action-dock')) {
-                $('audio-action-dock').classList.add('hidden');
-                $('audio-action-dock').classList.remove('flex');
-              }
-              if ($('btn-audio-delete')) $('btn-audio-delete').disabled = true;
-              setStageMode('empty');
-            }
-            toast(tr('audioStudio.deleted', 'Ses dosyası silindi.'), 'info');
-            refreshLibrary();
-          }
+        delBtn.addEventListener('click', () => {
+          deleteAudioFile(item.abs_path);
         });
 
         row.appendChild(left);
@@ -892,26 +919,9 @@
       if (!bridge) return;
       bridge.open_in_folder(aState.currentAudio ? aState.currentAudio.abs_path : 'audio');
     });
-    on('btn-audio-delete', 'click', async () => {
-      const bridge = api();
-      if (!bridge || !aState.currentAudio) return;
-      const res = await bridge.delete_audio(aState.currentAudio.abs_path);
-      if (res && res.ok) {
-        aState.currentAudio = null;
-        const p = $('audio-player');
-        if (p) {
-          p.pause();
-          p.removeAttribute('src');
-        }
-        if ($('audio-action-dock')) {
-          $('audio-action-dock').classList.add('hidden');
-          $('audio-action-dock').classList.remove('flex');
-        }
-        $('btn-audio-delete').disabled = true;
-        setStageMode('empty');
-        toast(tr('audioStudio.deleted', 'Ses dosyası silindi.'), 'info');
-        refreshLibrary();
-      }
+    on('btn-audio-delete', 'click', () => {
+      if (!aState.currentAudio) return;
+      deleteAudioFile(aState.currentAudio.abs_path);
     });
 
     // Cross-studio 1-click transfers

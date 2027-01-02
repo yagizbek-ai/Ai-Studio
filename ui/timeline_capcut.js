@@ -9,10 +9,33 @@
     rafId: 0,
     lastFrameTs: 0,
     activeVidClipId: '',
+    activeVidUrl: '',
+    internalSeek: false,
+    preloadedUrl: '',
+    preloaderEl: null,
     scrubbing: false,
     undoStack: [],
     redoStack: [],
   };
+
+  function preloadNextClip(currentIdx) {
+    const pro = P();
+    if (!pro) return;
+    const nextClip = (pro.state.tlClips || [])[currentIdx + 1];
+    if (!nextClip || !nextClip.video_url || nextClip.video_url === cState.activeVidUrl) return;
+    if (cState.preloadedUrl === nextClip.video_url) return;
+    if (!cState.preloaderEl) {
+      const v = document.createElement('video');
+      v.preload = 'auto';
+      v.muted = true;
+      v.style.display = 'none';
+      document.body.appendChild(v);
+      cState.preloaderEl = v;
+    }
+    cState.preloadedUrl = nextClip.video_url;
+    cState.preloaderEl.src = nextClip.video_url;
+    try { cState.preloaderEl.load(); } catch {}
+  }
 
   function S() {
     return window.__STUDIO01__ || null;
@@ -24,6 +47,10 @@
 
   function I() {
     return window.StudioTimelineInspector || null;
+  }
+
+  function A() {
+    return window.StudioTimelineAudioMix || null;
   }
 
   function $(id) {
@@ -127,6 +154,12 @@
     return t;
   }
 
+  function setZoom(val) {
+    cState.zoomPx = Math.max(20, Math.min(120, Math.round(Number(val) || 42)));
+    if ($('tl-zoom-slider')) $('tl-zoom-slider').value = String(cState.zoomPx);
+    decorateBoardCards();
+  }
+
   function renderRuler() {
     const ruler = $('tl-ruler');
     const head = $('tl-playhead');
@@ -155,23 +188,73 @@
     if (head) head.style.left = `${Math.round(cState.playhead * cState.zoomPx)}px`;
     const tc = $('tl-timecode');
     if (tc) tc.textContent = `${fmtTime(cState.playhead)} / ${fmtTime(totalSeqDur())}`;
+    if (window.StudioTimelineDirect && typeof window.StudioTimelineDirect.syncPlayhead === 'function') {
+      window.StudioTimelineDirect.syncPlayhead();
+    }
   }
 
-  function seekVideoToPlayhead() {
+  function seekVideoToPlayhead(forceSeek) {
     const pro = P();
     const pv = $('tl-preview-video');
+    const imgEl = $('tl-preview-image');
     if (!pro || !pv) return;
     const hit = resolveClipAt(cState.playhead);
-    if (!hit || !hit.clip.video_url) {
+    if (!hit) {
+      if (imgEl) imgEl.classList.add('hidden');
+      if (A()) A().sync(cState.playhead, cState.playing, Boolean(forceSeek));
       if (I()) I().applyLivePreview(cState.playhead);
       return;
     }
-    const srcTime = (Number(hit.clip.start_sec) || 0) + hit.localSec * Math.max(0.25, Number(hit.clip.speed) || 1);
-    if (cState.activeVidClipId !== hit.clip.id || pv.getAttribute('src') !== hit.clip.video_url) {
+
+    // Capture outgoing clip frame before crossing seam so live transition preview works across Video ↔ Photo
+    if (cState.activeVidClipId && cState.activeVidClipId !== hit.clip.id && window.StudioTimelineEffects) {
+      const prevClip = (pro.state.tlClips || []).find((c) => c.id === cState.activeVidClipId);
+      if (prevClip) window.StudioTimelineEffects.captureOutgoing(prevClip, pv, imgEl);
+    }
+
+    // Photo Clip Mode: show #tl-preview-image, pause/hide #tl-preview-video
+    if (hit.clip.media_type === 'image') {
       cState.activeVidClipId = hit.clip.id;
+      cState.activeVidUrl = '';
+      cState.internalSeek = true;
+      try { pv.pause(); } catch {}
+      setTimeout(() => { cState.internalSeek = false; }, 0);
+      pv.classList.add('hidden');
+      if (imgEl) {
+        const wantSrc = hit.clip.image_url || hit.clip.thumb_data_url || '';
+        if (imgEl.getAttribute('src') !== wantSrc) imgEl.src = wantSrc;
+        imgEl.classList.remove('hidden');
+      }
+      if ($('tl-stage-filename')) $('tl-stage-filename').textContent = hit.clip.filename || 'photo.png';
+      const wrap = $('tl-preview-wrap');
+      const em = $('tl-preview-empty');
+      if (wrap) { wrap.classList.remove('hidden'); wrap.classList.add('flex'); }
+      if (em) { em.classList.add('hidden'); em.classList.remove('flex'); }
+      if (A()) A().sync(cState.playhead, cState.playing, Boolean(forceSeek));
+      if (I()) I().applyLivePreview(cState.playhead);
+      return;
+    }
+
+    if (imgEl) imgEl.classList.add('hidden');
+    pv.classList.remove('hidden');
+    if (!hit.clip.video_url) {
+      if (A()) A().sync(cState.playhead, cState.playing, Boolean(forceSeek));
+      if (I()) I().applyLivePreview(cState.playhead);
+      return;
+    }
+    const spd = Math.max(0.25, Math.min(4.0, Number(hit.clip.speed) || 1));
+    const srcTime = (Number(hit.clip.start_sec) || 0) + hit.localSec * spd;
+    const sameUrl = cState.activeVidUrl === hit.clip.video_url && pv.getAttribute('src') === hit.clip.video_url;
+    const nextVol = hit.clip.muted ? 0 : Math.min(1, hit.clip.volume !== undefined ? Number(hit.clip.volume) : 1);
+
+    if (!sameUrl) {
+      cState.activeVidClipId = hit.clip.id;
+      cState.activeVidUrl = hit.clip.video_url;
+      cState.internalSeek = true;
       pv.src = hit.clip.video_url;
-      pv.playbackRate = Math.max(0.25, Math.min(4.0, Number(hit.clip.speed) || 1));
-      pv.volume = hit.clip.muted ? 0 : Math.min(1, hit.clip.volume !== undefined ? Number(hit.clip.volume) : 1);
+      pv.playbackRate = spd;
+      pv.volume = nextVol;
+      setTimeout(() => { cState.internalSeek = false; }, 0);
       if ($('tl-stage-filename')) $('tl-stage-filename').textContent = hit.clip.filename || 'clip.mp4';
       const wrap = $('tl-preview-wrap');
       const em = $('tl-preview-empty');
@@ -181,13 +264,22 @@
         try { pv.currentTime = Math.min(Math.max(0, srcTime), Math.max(0, (pv.duration || srcTime) - 0.05)); } catch {}
         if (cState.playing) pv.play().catch(() => {});
       };
+      preloadNextClip(hit.index);
     } else {
-      pv.playbackRate = Math.max(0.25, Math.min(4.0, Number(hit.clip.speed) || 1));
-      pv.volume = hit.clip.muted ? 0 : Math.min(1, hit.clip.volume !== undefined ? Number(hit.clip.volume) : 1);
-      if (Math.abs((pv.currentTime || 0) - srcTime) > 0.14) {
+      // Seamless continuation when crossing a split boundary on the same source video!
+      cState.activeVidClipId = hit.clip.id;
+      if (Math.abs((pv.playbackRate || 1) - spd) > 0.01) pv.playbackRate = spd;
+      if (Math.abs((pv.volume || 0) - nextVol) > 0.01) pv.volume = nextVol;
+      const drift = Math.abs((pv.currentTime || 0) - srcTime);
+      if (forceSeek || drift > 0.35) {
         try { pv.currentTime = Math.min(Math.max(0, srcTime), Math.max(0, (pv.duration || srcTime) - 0.05)); } catch {}
       }
+      if (cState.playing && pv.paused && !pv.ended) {
+        pv.play().catch(() => {});
+      }
+      preloadNextClip(hit.index);
     }
+    if (A()) A().sync(cState.playhead, cState.playing, Boolean(forceSeek));
     if (I()) I().applyLivePreview(cState.playhead);
   }
 
@@ -198,8 +290,14 @@
     if (head) head.style.left = `${Math.round(cState.playhead * cState.zoomPx)}px`;
     const tc = $('tl-timecode');
     if (tc) tc.textContent = `${fmtTime(cState.playhead)} / ${fmtTime(maxSec)}`;
-    if (doSeek) seekVideoToPlayhead();
-    else if (I()) I().applyLivePreview(cState.playhead);
+    if (window.StudioTimelineDirect && typeof window.StudioTimelineDirect.syncPlayhead === 'function') {
+      window.StudioTimelineDirect.syncPlayhead();
+    }
+    if (doSeek) seekVideoToPlayhead(true);
+    else {
+      if (A()) A().sync(cState.playhead, cState.playing, false);
+      if (I()) I().applyLivePreview(cState.playhead);
+    }
   }
 
   function stopPlayback() {
@@ -208,8 +306,13 @@
       cancelAnimationFrame(cState.rafId);
       cState.rafId = 0;
     }
+    if (A()) A().stopAll();
     const pv = $('tl-preview-video');
-    if (pv) pv.pause();
+    if (pv && !pv.paused) {
+      cState.internalSeek = true;
+      try { pv.pause(); } catch {}
+      setTimeout(() => { cState.internalSeek = false; }, 0);
+    }
     const btn = $('btn-tl-play');
     if (btn) btn.textContent = '▶';
   }
@@ -217,16 +320,72 @@
   function playbackTick(ts) {
     if (!cState.playing) return;
     if (!cState.lastFrameTs) cState.lastFrameTs = ts;
-    const dt = Math.min(0.12, (ts - cState.lastFrameTs) / 1000);
+    const dt = Math.min(0.1, (ts - cState.lastFrameTs) / 1000);
     cState.lastFrameTs = ts;
+
+    const pro = P();
+    const pv = $('tl-preview-video');
     const total = totalSeqDur();
-    const nextPh = cState.playhead + dt;
-    if (nextPh >= total) {
+    const clips = (pro && pro.state.tlClips) || [];
+    if (!clips.length || total <= 0) {
+      stopPlayback();
+      return;
+    }
+
+    const hit = resolveClipAt(cState.playhead);
+    if (!hit) {
       setPlayhead(total, false);
       stopPlayback();
       return;
     }
-    setPlayhead(nextPh, true);
+
+    const spd = Math.max(0.25, Math.min(4.0, Number(hit.clip.speed) || 1));
+    const clipStart = Number(hit.clip.start_sec) || 0;
+    const clipEnd = Number(hit.clip.end_sec) || Number(hit.clip.src_duration) || (clipStart + hit.dur * spd);
+
+    // Lock playhead smoothly to actual video decoder clock when playing the active URL
+    let nextPh = cState.playhead + dt;
+    const decoderReady = pv && !pv.paused && !pv.seeking && cState.activeVidUrl === hit.clip.video_url;
+    if (decoderReady) {
+      const curSrc = pv.currentTime || 0;
+      if (curSrc >= clipEnd - 0.04 || pv.ended) {
+        // Clip reached end / split boundary -> seamlessly hand off to next clip!
+        const nextIdx = hit.index + 1;
+        if (nextIdx >= clips.length) {
+          setPlayhead(total, false);
+          stopPlayback();
+          return;
+        }
+        nextPh = hit.startAt + hit.dur + 0.005;
+        const nextClip = clips[nextIdx];
+        cState.playhead = nextPh;
+        const sameNextUrl = nextClip.video_url === hit.clip.video_url;
+        const nextSrcStart = Number(nextClip.start_sec) || 0;
+        const contiguous = sameNextUrl && Math.abs(curSrc - nextSrcStart) < 0.25;
+        seekVideoToPlayhead(!contiguous);
+      } else if (curSrc >= clipStart) {
+        nextPh = Math.max(hit.startAt, Math.min(hit.startAt + hit.dur, hit.startAt + (curSrc - clipStart) / spd));
+        cState.playhead = nextPh;
+      }
+    } else if (nextPh >= total) {
+      setPlayhead(total, false);
+      stopPlayback();
+      return;
+    } else {
+      cState.playhead = nextPh;
+      seekVideoToPlayhead(false);
+    }
+
+    const head = $('tl-playhead');
+    if (head) head.style.left = `${Math.round(cState.playhead * cState.zoomPx)}px`;
+    const tc = $('tl-timecode');
+    if (tc) tc.textContent = `${fmtTime(cState.playhead)} / ${fmtTime(total)}`;
+    if (window.StudioTimelineDirect && typeof window.StudioTimelineDirect.syncPlayhead === 'function') {
+      window.StudioTimelineDirect.syncPlayhead();
+    }
+    if (A()) A().sync(cState.playhead, true, false);
+    if (I()) I().applyLivePreview(cState.playhead);
+
     cState.rafId = requestAnimationFrame(playbackTick);
   }
 
@@ -242,9 +401,13 @@
     cState.lastFrameTs = 0;
     const btn = $('btn-tl-play');
     if (btn) btn.textContent = '❚❚';
-    seekVideoToPlayhead();
+    seekVideoToPlayhead(true);
+    const hit = resolveClipAt(cState.playhead);
     const pv = $('tl-preview-video');
-    if (pv && pv.getAttribute('src')) pv.play().catch(() => {});
+    if (hit && hit.clip.media_type !== 'image' && pv && pv.getAttribute('src')) {
+      pv.play().catch(() => {});
+    }
+    if (A()) A().sync(cState.playhead, true, true);
     cState.rafId = requestAnimationFrame(playbackTick);
   }
 
@@ -365,6 +528,10 @@
       return;
     }
     const c = pro.state.tlClips[clipIdx];
+    if (c.media_type === 'image') {
+      toast(isEn() ? 'Photo clips have no audio track.' : 'Fotoğraf klibinde ses kanalı yok.', 'info');
+      return;
+    }
     let offset = 0;
     for (let i = 0; i < clipIdx; i++) offset += clipDuration(pro.state.tlClips[i]);
     pushUndo();
@@ -387,33 +554,295 @@
     c.muted = true;
     c._prevVol = c.volume !== undefined ? c.volume : 1;
     c.volume = 0;
+    const pv = $('tl-preview-video');
+    if (pv && cState.activeVidClipId === c.id) pv.volume = 0;
     pro.state.tlAudioTracks.push(audioTrack);
     pro.renderBoard();
     pro.renderAudio();
+    if (cState.playing && A()) A().sync(cState.playhead, true, true);
     I().select('audio', audioTrack.id);
     toast(isEn() ? 'Audio extracted to A-TRACK.' : 'Klibin sesi A-TRACK kanalına ayrıldı.', 'ok');
   }
 
+  function deleteItem(kind, id) {
+    const pro = P();
+    if (!pro || !kind || id === undefined || id === null || id === '') return false;
+    const key = String(id);
+    if (kind === 'clip') {
+      const idx = (pro.state.tlClips || []).findIndex((c) => c.id === key);
+      if (idx < 0) return false;
+      pushUndo();
+      pro.state.tlClips.splice(idx, 1);
+      if (!pro.state.tlClips.length) {
+        stopPlayback();
+        cState.activeVidClipId = '';
+        cState.activeVidUrl = '';
+        const pv = $('tl-preview-video');
+        const ctx = S();
+        if (pv && ctx && typeof ctx.resetVideoElement === 'function') ctx.resetVideoElement(pv);
+        else if (pv) { pv.pause(); pv.removeAttribute('src'); pv.load(); }
+        if ($('tl-stage-filename')) $('tl-stage-filename').textContent = '—';
+        if ($('tl-preview-wrap')) {
+          $('tl-preview-wrap').classList.add('hidden');
+          $('tl-preview-wrap').classList.remove('flex');
+        }
+        if ($('tl-preview-empty')) {
+          $('tl-preview-empty').classList.remove('hidden');
+          $('tl-preview-empty').classList.add('flex');
+        }
+      }
+      pro.renderBoard();
+      if (I()) {
+        const cur = I().getSelection();
+        if (cur.kind === 'clip' && cur.id === key) I().select(null, '');
+      }
+      toast(isEn() ? 'Clip deleted.' : 'Klip silindi.', 'info');
+      return true;
+    }
+    if (kind === 'audio') {
+      const idx = (pro.state.tlAudioTracks || []).findIndex((a) => a.id === key);
+      if (idx < 0) return false;
+      pushUndo();
+      if (pro.state.tlPreviewAudioId === key && typeof pro.stopAudioPreview === 'function') {
+        pro.stopAudioPreview();
+      }
+      pro.state.tlAudioTracks.splice(idx, 1);
+      if (A()) A().prune();
+      pro.renderAudio();
+      if (I()) {
+        const cur = I().getSelection();
+        if (cur.kind === 'audio' && cur.id === key) I().select(null, '');
+      }
+      toast(isEn() ? 'Audio track deleted.' : 'Ses parçası silindi.', 'info');
+      return true;
+    }
+    if (kind === 'caption') {
+      const idx = parseInt(key, 10);
+      if (!Number.isFinite(idx) || !(pro.state.tlCaptions || [])[idx]) return false;
+      pushUndo();
+      pro.state.tlCaptions.splice(idx, 1);
+      pro.renderBoard();
+      if (I()) {
+        const cur = I().getSelection();
+        if (cur.kind === 'caption' && cur.id === String(idx)) I().select(null, '');
+        I().applyLivePreview();
+      }
+      toast(isEn() ? 'Caption deleted.' : 'Altyazı silindi.', 'info');
+      return true;
+    }
+    return false;
+  }
+
   function deleteSelected() {
+    if (!I()) return;
+    const sel = I().getSelection();
+    if (!sel.kind || !sel.id) return;
+    deleteItem(sel.kind, sel.id);
+  }
+
+  function stepClipBoundary(dir) {
+    const pro = P();
+    if (!pro) return;
+    const clips = pro.state.tlClips || [];
+    if (!clips.length) return;
+    const bounds = [0];
+    let cur = 0;
+    clips.forEach((c) => {
+      cur += clipDuration(c);
+      bounds.push(Number(cur.toFixed(3)));
+    });
+    const ph = cState.playhead;
+    const tol = 0.06;
+    if (dir < 0) {
+      let target = 0;
+      for (let i = bounds.length - 1; i >= 0; i--) {
+        if (bounds[i] < ph - tol) { target = bounds[i]; break; }
+      }
+      stopPlayback();
+      setPlayhead(target, true);
+    } else {
+      let target = bounds[bounds.length - 1];
+      for (let i = 0; i < bounds.length; i++) {
+        if (bounds[i] > ph + tol) { target = bounds[i]; break; }
+      }
+      stopPlayback();
+      setPlayhead(target, true);
+    }
+  }
+
+  function trimSelectedToPlayhead(side) {
     const pro = P();
     if (!pro || !I()) return;
     const sel = I().getSelection();
-    if (!sel.kind || !sel.id) return;
-    pushUndo();
-    if (sel.kind === 'clip') {
-      const idx = pro.state.tlClips.findIndex((c) => c.id === sel.id);
-      if (idx >= 0) pro.state.tlClips.splice(idx, 1);
-      pro.renderBoard();
-    } else if (sel.kind === 'audio') {
-      const idx = pro.state.tlAudioTracks.findIndex((a) => a.id === sel.id);
-      if (idx >= 0) pro.state.tlAudioTracks.splice(idx, 1);
-      pro.renderAudio();
-    } else if (sel.kind === 'caption') {
-      const idx = parseInt(sel.id, 10);
-      if (Number.isFinite(idx) && pro.state.tlCaptions[idx]) pro.state.tlCaptions.splice(idx, 1);
-      pro.renderBoard();
+    if (!sel.kind || !sel.id) {
+      toast(isEn() ? 'Select a clip, audio, or caption first.' : 'Önce bir klip, ses veya altyazı seçin.', 'info');
+      return;
     }
-    I().select(null, '');
+    const ph = cState.playhead;
+    if (sel.kind === 'clip') {
+      const clips = pro.state.tlClips || [];
+      const idx = clips.findIndex((c) => c.id === sel.id);
+      if (idx < 0) return;
+      let startAt = 0;
+      for (let i = 0; i < idx; i++) startAt += clipDuration(clips[i]);
+      const c = clips[idx];
+      const spd = Math.max(0.25, Number(c.speed) || 1);
+      const st = Number(c.start_sec) || 0;
+      const en = Number(c.end_sec) || Number(c.src_duration) || 5;
+      const dur = Math.max(0.25, (en - st) / spd);
+      const local = ph - startAt;
+      if (local <= 0.05 || local >= dur - 0.05) {
+        toast(isEn() ? 'Move playhead inside the selected clip.' : 'Oynatma çubuğunu seçili klibin içine getirin.', 'info');
+        return;
+      }
+      const srcAtPh = st + local * spd;
+      if (side === 'in' && en - srcAtPh >= 0.3) {
+        pushUndo();
+        c.start_sec = Number(srcAtPh.toFixed(2));
+        pro.renderBoard();
+        I().render();
+        toast(isEn() ? 'Clip In trimmed.' : 'Giriş (In) kırpıldı.', 'ok');
+      } else if (side === 'out' && srcAtPh - st >= 0.3) {
+        pushUndo();
+        c.end_sec = Number(srcAtPh.toFixed(2));
+        pro.renderBoard();
+        I().render();
+        toast(isEn() ? 'Clip Out trimmed.' : 'Çıkış (Out) kırpıldı.', 'ok');
+      } else {
+        toast(isEn() ? 'Minimum clip length is 0.3s.' : 'Minimum klip uzunluğu 0.3 sn.', 'info');
+      }
+      return;
+    }
+    if (sel.kind === 'audio') {
+      const tr = (pro.state.tlAudioTracks || []).find((a) => a.id === sel.id);
+      if (!tr) return;
+      const spd = Math.max(0.25, Number(tr.speed) || 1);
+      const st = Number(tr.start_sec) || 0;
+      const en = Number(tr.end_sec) || Number(tr.src_duration) || 5;
+      const off = Number(tr.offset_sec) || 0;
+      const dur = Math.max(0.2, (en - st) / spd);
+      const local = ph - off;
+      if (local <= 0.05 || local >= dur - 0.05) {
+        toast(isEn() ? 'Move playhead inside the selected audio track.' : 'Oynatma çubuğunu seçili sesin içine getirin.', 'info');
+        return;
+      }
+      const srcAtPh = st + local * spd;
+      if (side === 'in' && en - srcAtPh >= 0.25) {
+        pushUndo();
+        tr.start_sec = Number(srcAtPh.toFixed(2));
+        tr.offset_sec = Number(ph.toFixed(2));
+        pro.renderAudio();
+        I().render();
+        toast(isEn() ? 'Audio In trimmed.' : 'Ses giriş (In) kırpıldı.', 'ok');
+      } else if (side === 'out' && srcAtPh - st >= 0.25) {
+        pushUndo();
+        tr.end_sec = Number(srcAtPh.toFixed(2));
+        pro.renderAudio();
+        I().render();
+        toast(isEn() ? 'Audio Out trimmed.' : 'Ses çıkış (Out) kırpıldı.', 'ok');
+      } else {
+        toast(isEn() ? 'Minimum audio length is 0.25s.' : 'Minimum ses uzunluğu 0.25 sn.', 'info');
+      }
+      return;
+    }
+    if (sel.kind === 'caption') {
+      const idx = parseInt(sel.id, 10);
+      const cap = Number.isFinite(idx) ? (pro.state.tlCaptions || [])[idx] : null;
+      if (!cap) return;
+      const st = Number(cap.start_sec) || 0;
+      const en = Number(cap.end_sec) || st + 2.5;
+      if (side === 'in' && en - ph >= 0.3) {
+        pushUndo();
+        cap.start_sec = Number(Math.max(0, ph).toFixed(2));
+      } else if (side === 'out' && ph - st >= 0.3) {
+        pushUndo();
+        cap.end_sec = Number(ph.toFixed(2));
+      } else {
+        toast(isEn() ? 'Playhead must keep caption ≥ 0.3s.' : 'Altyazı en az 0.3 sn kalmalıdır.', 'info');
+        return;
+      }
+      pro.renderBoard();
+      I().render();
+      I().applyLivePreview();
+      toast(side === 'in' ? (isEn() ? 'Caption In trimmed.' : 'Altyazı giriş (In) kırpıldı.') : (isEn() ? 'Caption Out trimmed.' : 'Altyazı çıkış (Out) kırpıldı.'), 'ok');
+    }
+  }
+
+  function toggleMuteSelected() {
+    const pro = P();
+    if (!pro) return;
+    const sel = I() ? I().getSelection() : { kind: null, id: '' };
+    let targetKind = sel.kind;
+    let targetId = sel.id;
+    if (targetKind !== 'clip' && targetKind !== 'audio') {
+      const hit = resolveClipAt(cState.playhead);
+      if (hit) { targetKind = 'clip'; targetId = hit.clip.id; }
+    }
+    if (targetKind === 'clip') {
+      const clip = (pro.state.tlClips || []).find((c) => c.id === targetId);
+      if (!clip) return;
+      pushUndo();
+      clip.muted = !clip.muted;
+      if (clip.muted) {
+        clip._prevVol = clip.volume !== undefined ? clip.volume : 1;
+        clip.volume = 0;
+      } else {
+        clip.volume = clip._prevVol !== undefined ? clip._prevVol : 1;
+      }
+      const pv = $('tl-preview-video');
+      if (pv && cState.activeVidClipId === clip.id) pv.volume = clip.muted ? 0 : Math.min(1, Number(clip.volume) || 1);
+      pro.renderBoard();
+      if (I()) I().render();
+      toast(clip.muted ? (isEn() ? 'Clip muted.' : 'Klip sessize alındı.') : (isEn() ? 'Clip unmuted.' : 'Klip sesi açıldı.'), 'info');
+    } else if (targetKind === 'audio') {
+      const tr = (pro.state.tlAudioTracks || []).find((a) => a.id === targetId);
+      if (!tr) return;
+      pushUndo();
+      tr.muted = !tr.muted;
+      if (tr.muted) {
+        tr._prevVol = tr.volume !== undefined ? tr.volume : 1;
+        tr.volume = 0;
+      } else {
+        tr.volume = tr._prevVol !== undefined ? tr._prevVol : 1;
+      }
+      const ap = $('tl-audio-preview');
+      if (ap && pro.state.tlPreviewAudioId === tr.id) ap.volume = tr.muted ? 0 : Math.min(1, Number(tr.volume) || 1);
+      pro.renderAudio();
+      if (I()) I().render();
+      toast(tr.muted ? (isEn() ? 'Audio muted.' : 'Ses sessize alındı.') : (isEn() ? 'Audio unmuted.' : 'Ses açıldı.'), 'info');
+    }
+  }
+
+  function selectRelativeClip(dir) {
+    const pro = P();
+    if (!pro || !I()) return;
+    const clips = pro.state.tlClips || [];
+    if (!clips.length) return;
+    const sel = I().getSelection();
+    let idx = sel.kind === 'clip' ? clips.findIndex((c) => c.id === sel.id) : -1;
+    idx = (idx + (dir >= 0 ? 1 : -1) + clips.length) % clips.length;
+    let startAt = 0;
+    for (let i = 0; i < idx; i++) startAt += clipDuration(clips[i]);
+    I().select('clip', clips[idx].id);
+    setPlayhead(startAt + 0.02, true);
+  }
+
+  function addCaptionAtPlayhead() {
+    const pro = P();
+    if (!pro || !I()) return;
+    pushUndo();
+    const st = Number(cState.playhead.toFixed(1));
+    pro.state.tlCaptions.push({
+      start_sec: st,
+      end_sec: Number((st + 2.5).toFixed(1)),
+      text: isEn() ? 'New caption' : 'Yeni altyazı',
+      position: 'bottom',
+      style: 'studio_bar',
+    });
+    const newIdx = pro.state.tlCaptions.length - 1;
+    pro.renderBoard();
+    I().select('caption', String(newIdx));
+    toast(isEn() ? 'Caption added at playhead.' : 'Oynatma çubuğuna altyazı eklendi.', 'ok');
   }
 
   function syncToolbarButtons() {
@@ -438,6 +867,9 @@
     document.querySelectorAll('#tl-caption-lane [data-cap-idx]').forEach((el) => {
       el.classList.toggle('tl-item-selected', sel.kind === 'caption' && el.dataset.capIdx === sel.id);
     });
+    if (window.StudioTimelineDirect && typeof window.StudioTimelineDirect.syncSelection === 'function') {
+      window.StudioTimelineDirect.syncSelection();
+    }
     syncToolbarButtons();
   }
 
@@ -482,8 +914,9 @@
       const dur = clipDuration(clip);
       card.style.width = `${Math.max(168, Math.min(440, Math.round(dur * cState.zoomPx * 0.85)))}px`;
 
-      // Add compact FX/YT badges if active
+      // Add compact FX/YT/IMG badges if active
       const badges = [];
+      if (clip.media_type === 'image') badges.push({ txt: 'IMG', cls: 'tl-badge' });
       if (clip.yt_session_id) badges.push({ txt: `YT #${(clip.yt_scene_index || 0) + 1} v${clip.yt_version || 1}`, cls: 'tl-badge is-yt' });
       if ((clip.filter_preset && clip.filter_preset !== 'none') || Number(clip.zoom || 1) > 1.02 || clip.rotation || clip.flip_h || clip.flip_v) {
         badges.push({ txt: 'FX', cls: 'tl-badge' });
@@ -511,6 +944,9 @@
 
     renderRuler();
     renderCaptionLane();
+    if (window.StudioTimelineDirect && typeof window.StudioTimelineDirect.render === 'function') {
+      window.StudioTimelineDirect.render();
+    }
     syncSelectionHighlight();
   }
 
@@ -545,6 +981,9 @@
         if (I()) I().select('audio', tr.id);
       });
     });
+    if (window.StudioTimelineDirect && typeof window.StudioTimelineDirect.render === 'function') {
+      window.StudioTimelineDirect.render();
+    }
     syncSelectionHighlight();
   }
 
@@ -562,11 +1001,6 @@
     on('btn-tl-extract-audio', 'click', extractAudioFromSelectedClip);
     on('btn-tl-del-selected', 'click', deleteSelected);
 
-    const setZoom = (val) => {
-      cState.zoomPx = Math.max(20, Math.min(120, Math.round(Number(val) || 42)));
-      if ($('tl-zoom-slider')) $('tl-zoom-slider').value = String(cState.zoomPx);
-      decorateBoardCards();
-    };
     on('btn-tl-zoom-out', 'click', () => setZoom(cState.zoomPx - 12));
     on('btn-tl-zoom-in', 'click', () => setZoom(cState.zoomPx + 12));
     on('tl-zoom-slider', 'input', (ev) => setZoom(ev.target.value));
@@ -592,41 +1026,57 @@
       rulerWrap.addEventListener('pointercancel', () => { cState.scrubbing = false; });
     }
 
-    document.addEventListener('keydown', (ev) => {
-      const ctx = S();
-      if (!ctx || ctx.state.activeTab !== 'timeline') return;
-      const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') {
-        ev.preventDefault();
-        if (ev.shiftKey) redo();
-        else undo();
-      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'y') {
-        ev.preventDefault();
-        redo();
-      } else if (ev.key === ' ') {
-        ev.preventDefault();
-        togglePlay();
-      } else if (ev.key.toLowerCase() === 'b' && (ev.ctrlKey || ev.metaKey)) {
-        ev.preventDefault();
-        splitAtPlayhead();
-      }
-    });
+    // Keep native <video> Play/Pause controls synced with Timeline & separated A-TRACK audio
+    const pv = $('tl-preview-video');
+    if (pv) {
+      pv.addEventListener('play', () => {
+        if (cState.internalSeek || cState.playing) return;
+        const total = totalSeqDur();
+        if (!total) return;
+        cState.playing = true;
+        cState.lastFrameTs = 0;
+        if ($('btn-tl-play')) $('btn-tl-play').textContent = '❚❚';
+        if (A()) A().sync(cState.playhead, true, true);
+        cState.rafId = requestAnimationFrame(playbackTick);
+      });
+      pv.addEventListener('pause', () => {
+        if (cState.internalSeek || !cState.playing || pv.ended) return;
+        stopPlayback();
+      });
+    }
   }
 
   window.StudioTimelineCapCut = {
     pushUndo,
     undo,
     redo,
+    getZoom: () => cState.zoomPx,
+    setZoom,
     getPlayhead: () => cState.playhead,
     setPlayhead,
+    getTotalDuration: totalSeqDur,
+    isPlaying: () => cState.playing,
+    togglePlay,
+    stopPlayback,
+    splitAtPlayhead,
+    duplicateSelected,
+    extractAudioFromSelectedClip,
+    deleteSelected,
+    deleteItem,
+    stepClipBoundary,
+    trimSelectedToPlayhead,
+    toggleMuteSelected,
+    selectRelativeClip,
+    addCaptionAtPlayhead,
     onBoardRender: decorateBoardCards,
     onAudioRender: decorateAudioCards,
     syncSelectionHighlight,
-    stopPlayback,
     onLanguageChange: () => {
       renderCaptionLane();
       syncToolbarButtons();
+      if (window.StudioTimelineDirect && typeof window.StudioTimelineDirect.render === 'function') {
+        window.StudioTimelineDirect.render();
+      }
     },
   };
 

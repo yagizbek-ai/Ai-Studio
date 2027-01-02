@@ -912,16 +912,38 @@
   }
 
   function switchTimelineBinTab(tab) {
-    proState.tlBinTab = tab === 'audio' ? 'audio' : 'videos';
+    const allowed = ['videos', 'photos', 'audio', 'transitions', 'effects'];
+    proState.tlBinTab = allowed.includes(tab) ? tab : 'videos';
     const isAud = proState.tlBinTab === 'audio';
-    if ($('btn-tl-bin-videos')) $('btn-tl-bin-videos').classList.toggle('active', !isAud);
+    const isImg = proState.tlBinTab === 'photos';
+    const isTr = proState.tlBinTab === 'transitions';
+    const isFx = proState.tlBinTab === 'effects';
+    const isVid = !isAud && !isImg && !isTr && !isFx;
+    if ($('btn-tl-bin-videos')) $('btn-tl-bin-videos').classList.toggle('active', isVid);
+    if ($('btn-tl-bin-photos')) $('btn-tl-bin-photos').classList.toggle('active', isImg);
     if ($('btn-tl-bin-audio')) $('btn-tl-bin-audio').classList.toggle('active', isAud);
-    if ($('tl-video-bin-body')) $('tl-video-bin-body').classList.toggle('hidden', isAud);
+    if ($('btn-tl-bin-transitions')) $('btn-tl-bin-transitions').classList.toggle('active', isTr);
+    if ($('btn-tl-bin-effects')) $('btn-tl-bin-effects').classList.toggle('active', isFx);
+    if ($('tl-video-bin-body')) $('tl-video-bin-body').classList.toggle('hidden', !isVid);
+    if ($('tl-photo-bin-body')) $('tl-photo-bin-body').classList.toggle('hidden', !isImg);
     if ($('tl-audio-bin-body')) $('tl-audio-bin-body').classList.toggle('hidden', !isAud);
+    if ($('tl-transitions-bin-body')) $('tl-transitions-bin-body').classList.toggle('hidden', !isTr);
+    if ($('tl-effects-bin-body')) $('tl-effects-bin-body').classList.toggle('hidden', !isFx);
     if ($('tl-bin-count')) {
-      $('tl-bin-count').textContent = String(isAud ? proState.tlAudioBin.length : proState.tlMediaBin.length);
+      const fxMod = window.StudioTimelineEffects;
+      const cnt = isAud
+        ? proState.tlAudioBin.length
+        : (isImg
+            ? ((window.StudioTimelinePhotos && window.StudioTimelinePhotos.getCount()) || 0)
+            : (isTr
+                ? (fxMod ? fxMod.getCount('transitions') : 0)
+                : (isFx ? (fxMod ? fxMod.getCount('effects') : 0) : proState.tlMediaBin.length)));
+      $('tl-bin-count').textContent = String(cnt);
     }
     if (isAud) refreshTimelineAudioBin();
+    if (isImg && window.StudioTimelinePhotos) window.StudioTimelinePhotos.refreshPhotoBin();
+    if (isTr && window.StudioTimelineEffects) window.StudioTimelineEffects.renderTransitionsBin();
+    if (isFx && window.StudioTimelineEffects) window.StudioTimelineEffects.renderEffectsBin();
   }
 
   async function refreshTimelineAudioBin() {
@@ -1035,10 +1057,8 @@
       em.className = 'w-full border border-dashed border-line py-4 text-center font-mono text-[9px] text-muted';
       em.textContent = tr('tl.audioTracksEmpty', 'Sesler sekmesinden sürükleyin, + Ses Ekle seçin veya bilgisayardan MP3/WAV bırakın.');
       lane.appendChild(em);
-      return;
-    }
-
-    proState.tlAudioTracks.forEach((trItem, idx) => {
+    } else {
+      proState.tlAudioTracks.forEach((trItem, idx) => {
       const card = document.createElement('div');
       card.className = `shrink-0 w-[290px] border ${trItem.muted ? 'border-line opacity-60' : 'border-accent/40'} bg-panel p-2 flex flex-col gap-1.5`;
 
@@ -1099,8 +1119,17 @@
       }, isEn() ? 'Loop to video end' : 'Video sonuna kadar döngü'));
 
       ctrls.appendChild(mkBtn('×', false, () => {
+        if (window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.pushUndo === 'function') {
+          window.StudioTimelineCapCut.pushUndo();
+        }
         if (proState.tlPreviewAudioId === trItem.id) stopTimelineAudioPreview();
         proState.tlAudioTracks.splice(idx, 1);
+        if (window.StudioTimelineInspector) {
+          const sel = window.StudioTimelineInspector.getSelection();
+          if (sel && sel.kind === 'audio' && sel.id === trItem.id) {
+            window.StudioTimelineInspector.select(null, '');
+          }
+        }
         renderTimelineAudioTracks();
       }, isEn() ? 'Remove' : 'Kaldır'));
 
@@ -1156,7 +1185,8 @@
       }));
       card.appendChild(fadeRow);
       lane.appendChild(card);
-    });
+      });
+    }
     if (typeof window.StudioTimelineCapCut === 'object' && window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.onAudioRender === 'function') {
       window.StudioTimelineCapCut.onAudioRender();
     }
@@ -1284,7 +1314,16 @@
           renderTimelineBoard();
         }, false));
         ctrls.appendChild(makeMini('×', () => {
+          if (window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.pushUndo === 'function') {
+            window.StudioTimelineCapCut.pushUndo();
+          }
           proState.tlClips.splice(idx, 1);
+          if (window.StudioTimelineInspector) {
+            const sel = window.StudioTimelineInspector.getSelection();
+            if (sel && sel.kind === 'clip' && sel.id === clip.id) {
+              window.StudioTimelineInspector.select(null, '');
+            }
+          }
           renderTimelineBoard();
         }, false));
         meta.appendChild(nm);
@@ -1382,7 +1421,19 @@
         del.type = 'button';
         del.textContent = '×';
         del.className = 'font-mono text-[10px] text-muted hover:text-[#EF4444] bg-transparent border-0 px-1 cursor-pointer';
-        del.addEventListener('click', () => { proState.tlCaptions.splice(idx, 1); renderTimelineBoard(); });
+        del.addEventListener('click', () => {
+          if (window.StudioTimelineCapCut && typeof window.StudioTimelineCapCut.pushUndo === 'function') {
+            window.StudioTimelineCapCut.pushUndo();
+          }
+          proState.tlCaptions.splice(idx, 1);
+          if (window.StudioTimelineInspector) {
+            const sel = window.StudioTimelineInspector.getSelection();
+            if (sel && sel.kind === 'caption' && sel.id === String(idx)) {
+              window.StudioTimelineInspector.select(null, '');
+            }
+          }
+          renderTimelineBoard();
+        });
         top.appendChild(del);
         box.appendChild(top);
 
@@ -1656,11 +1707,13 @@
       const c = S();
       if (!b || !c || !files || !files.length) return;
       let addedVid = 0;
+      let addedImg = 0;
       let addedAud = 0;
       for (let i = 0; i < files.length; i += 1) {
         const f = files[i];
         const ext = (f.name.split('.').pop() || '').toLowerCase();
         const isVid = ['mp4', 'webm', 'mov'].includes(ext) || (f.type || '').startsWith('video/');
+        const isImg = ['png', 'jpg', 'jpeg', 'webp'].includes(ext) || (f.type || '').startsWith('image/');
         const isAud = ['mp3', 'wav', 'm4a', 'ogg', 'aac', 'flac'].includes(ext) || (f.type || '').startsWith('audio/');
         if (isVid) {
           if (f.size > 35 * 1024 * 1024) {
@@ -1672,6 +1725,17 @@
           if (res && res.ok) {
             addClipToTimeline(res, undefined, 'tl.addedFromDrop');
             addedVid += 1;
+          }
+        } else if (isImg) {
+          if (f.size > 25 * 1024 * 1024) {
+            toast(isEn() ? 'Image exceeds 25 MB limit.' : 'Fotoğraf 25 MB sınırını aşıyor.', 'warn');
+            continue;
+          }
+          const dataUrl = await c.readFileAsDataUrl(f);
+          const res = await b.import_dropped_image(f.name, dataUrl);
+          if (res && res.ok && window.StudioTimelinePhotos) {
+            window.StudioTimelinePhotos.addPhotoToTimeline(res, undefined, 'tl.photoAdded');
+            addedImg += 1;
           }
         } else if (isAud) {
           if (f.size > 25 * 1024 * 1024) {
@@ -1687,8 +1751,9 @@
         }
       }
       if (addedVid > 0) refreshTimelineMediaBin();
+      if (addedImg > 0 && window.StudioTimelinePhotos) window.StudioTimelinePhotos.refreshPhotoBin();
       if (addedAud > 0) refreshTimelineAudioBin();
-      if (!addedVid && !addedAud) toast(tr('toast.dropUnsupported', 'MP4/WEBM/MOV veya MP3/WAV/OGG bırakın.'), 'warn');
+      if (!addedVid && !addedImg && !addedAud) toast(tr('toast.dropUnsupported', 'MP4/WEBM/MOV, PNG/JPG/WEBP veya MP3/WAV bırakın.'), 'warn');
     };
 
     const audioLane = $('tl-audio-tracks');
@@ -1724,6 +1789,7 @@
       board.addEventListener('dragover', (ev) => {
         if (
           hasType(ev, 'application/x-studio01-video') ||
+          hasType(ev, 'application/x-studio01-image') ||
           hasType(ev, 'application/x-studio01-audio') ||
           hasType(ev, 'application/x-studio01-tl-idx') ||
           hasType(ev, 'Files')
@@ -1745,6 +1811,14 @@
           try {
             const item = JSON.parse(ev.dataTransfer.getData('application/x-studio01-audio'));
             addAudioTrackToTimeline(item, 'tl.audioAdded');
+          } catch {}
+          return;
+        }
+        if (hasType(ev, 'application/x-studio01-image')) {
+          ev.stopPropagation();
+          try {
+            const item = JSON.parse(ev.dataTransfer.getData('application/x-studio01-image'));
+            if (window.StudioTimelinePhotos) window.StudioTimelinePhotos.addPhotoToTimeline(item, undefined, 'tl.photoAdded');
           } catch {}
           return;
         }
@@ -2024,6 +2098,7 @@
     on('btn-tl-bin-refresh', 'click', () => {
       refreshTimelineMediaBin();
       refreshTimelineAudioBin();
+      if (window.StudioTimelinePhotos) window.StudioTimelinePhotos.refreshPhotoBin();
     });
     const pickAndAddAudio = async () => {
       const bridge = api();
@@ -2051,11 +2126,19 @@
     });
     on('btn-tl-clear-all', 'click', () => {
       stopTimelineAudioPreview();
+      if (window.StudioTimelineAudioMix && typeof window.StudioTimelineAudioMix.releaseAll === 'function') {
+        window.StudioTimelineAudioMix.releaseAll();
+      }
       proState.tlClips = [];
       proState.tlCaptions = [];
       proState.tlAudioTracks = [];
       proState.tlRenderedVideo = null;
       const pv = $('tl-preview-video');
+      const imgEl = $('tl-preview-image');
+      if (imgEl) {
+        imgEl.classList.add('hidden');
+        imgEl.removeAttribute('src');
+      }
       const ctx = S();
       if (pv && ctx && typeof ctx.resetVideoElement === 'function') ctx.resetVideoElement(pv);
       if ($('btn-tl-send-video')) $('btn-tl-send-video').disabled = true;
@@ -2126,6 +2209,9 @@
           if (window.StudioTimelineInspector && typeof window.StudioTimelineInspector.setPresets === 'function') {
             window.StudioTimelineInspector.setPresets(presets);
           }
+          if (window.StudioTimelineEffects && typeof window.StudioTimelineEffects.setPresets === 'function') {
+            window.StudioTimelineEffects.setPresets(presets);
+          }
         } catch {}
       } else if (bridge && typeof bridge.get_timeline_transitions === 'function') {
         try {
@@ -2144,6 +2230,9 @@
       renderUsageDashboard();
       renderTimelineBoard();
       renderTimelineAudioTracks();
+      if (window.StudioTimelineEffects && typeof window.StudioTimelineEffects.onLanguageChange === 'function') {
+        window.StudioTimelineEffects.onLanguageChange();
+      }
     },
     onImageShown(hasImage, item) {
       const dock = $('photo-edit-dock');
@@ -2298,6 +2387,8 @@
       addAudioTrack: addAudioTrackToTimeline,
       addClip: addClipToTimeline,
       stopAudioPreview: stopTimelineAudioPreview,
+      refreshAudioBin: refreshTimelineAudioBin,
+      switchBinTab: switchTimelineBinTab,
     },
   };
 
